@@ -1,0 +1,293 @@
+const mongoose = require('mongoose');
+
+// Validate MongoDB ObjectId
+const validateObjectId = (paramName = 'id') => {
+  return (req, res, next) => {
+    const id = req.params[paramName];
+    
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ 
+        error: `Invalid ${paramName} format` 
+      });
+    }
+    
+    next();
+  };
+};
+
+// Validate character creation data
+const validateCharacterCreation = (req, res, next) => {
+  const { name, class: characterClass } = req.body;
+  const errors = [];
+
+  // Validate name
+  if (!name || typeof name !== 'string') {
+    errors.push('Character name is required and must be a string');
+  } else if (name.length < 3 || name.length > 20) {
+    errors.push('Character name must be between 3 and 20 characters');
+  } else if (!/^[a-zA-Z0-9_-]+$/.test(name)) {
+    errors.push('Character name can only contain letters, numbers, underscores, and hyphens');
+  }
+
+  // Validate class
+  const validClasses = ['warrior', 'mage', 'archer', 'assassin', 'paladin', 'priest'];
+  if (!characterClass || !validClasses.includes(characterClass)) {
+    errors.push(`Character class must be one of: ${validClasses.join(', ')}`);
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate attribute update data
+const validateAttributeUpdate = (req, res, next) => {
+  const { attributes } = req.body;
+  const errors = [];
+
+  if (!attributes || typeof attributes !== 'object') {
+    return res.status(400).json({
+      error: 'Attributes object is required'
+    });
+  }
+
+  const validAttributes = ['strength', 'agility', 'intelligence', 'vitality', 'luck'];
+  
+  for (const [attr, value] of Object.entries(attributes)) {
+    if (!validAttributes.includes(attr)) {
+      errors.push(`Invalid attribute: ${attr}`);
+      continue;
+    }
+
+    if (typeof value !== 'number' || !Number.isInteger(value)) {
+      errors.push(`${attr} must be an integer`);
+    } else if (value < 1 || value > 100) {
+      errors.push(`${attr} must be between 1 and 100`);
+    }
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate experience addition
+const validateExperienceAddition = (req, res, next) => {
+  const { amount } = req.body;
+  const errors = [];
+
+  if (amount === undefined || amount === null) {
+    errors.push('Experience amount is required');
+  } else if (typeof amount !== 'number' || !Number.isInteger(amount)) {
+    errors.push('Experience amount must be an integer');
+  } else if (amount < 1 || amount > 10000) {
+    errors.push('Experience amount must be between 1 and 10000');
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate item equipment
+const validateItemEquip = (req, res, next) => {
+  const { itemId, slot } = req.body;
+  const errors = [];
+
+  if (!itemId || typeof itemId !== 'string') {
+    errors.push('Item ID is required and must be a string');
+  }
+
+  const validSlots = ['helmet', 'armor', 'weapon', 'shield', 'boots', 'accessory'];
+  if (!slot || !validSlots.includes(slot)) {
+    errors.push(`Equipment slot must be one of: ${validSlots.join(', ')}`);
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate item unequipment
+const validateItemUnequip = (req, res, next) => {
+  const { slot } = req.body;
+  const errors = [];
+
+  const validSlots = ['helmet', 'armor', 'weapon', 'shield', 'boots', 'accessory'];
+  if (!slot || !validSlots.includes(slot)) {
+    errors.push(`Equipment slot must be one of: ${validSlots.join(', ')}`);
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate player registration data
+const validatePlayerRegistration = (req, res, next) => {
+  const { username, email, password, walletAddress } = req.body;
+  const errors = [];
+
+  // Validate username
+  if (!username || typeof username !== 'string') {
+    errors.push('Username is required and must be a string');
+  } else if (username.length < 3 || username.length > 20) {
+    errors.push('Username must be between 3 and 20 characters');
+  } else if (!/^[a-zA-Z0-9_-]+$/.test(username)) {
+    errors.push('Username can only contain letters, numbers, underscores, and hyphens');
+  }
+
+  // Validate email
+  if (!email || typeof email !== 'string') {
+    errors.push('Email is required and must be a string');
+  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    errors.push('Invalid email format');
+  }
+
+  // Validate password
+  if (!password || typeof password !== 'string') {
+    errors.push('Password is required and must be a string');
+  } else if (password.length < 6) {
+    errors.push('Password must be at least 6 characters long');
+  }
+
+  // Validate wallet address
+  if (!walletAddress || typeof walletAddress !== 'string') {
+    errors.push('Wallet address is required and must be a string');
+  } else if (!/^0x[a-fA-F0-9]{40}$/.test(walletAddress)) {
+    errors.push('Invalid Ethereum wallet address format');
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate player login data
+const validatePlayerLogin = (req, res, next) => {
+  const { username, password } = req.body;
+  const errors = [];
+
+  if (!username || typeof username !== 'string') {
+    errors.push('Username is required and must be a string');
+  }
+
+  if (!password || typeof password !== 'string') {
+    errors.push('Password is required and must be a string');
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate pagination parameters
+const validatePagination = (req, res, next) => {
+  const { page = 1, limit = 10 } = req.query;
+  const errors = [];
+
+  const pageNum = parseInt(page);
+  const limitNum = parseInt(limit);
+
+  if (isNaN(pageNum) || pageNum < 1) {
+    errors.push('Page must be a positive integer');
+  }
+
+  if (isNaN(limitNum) || limitNum < 1 || limitNum > 100) {
+    errors.push('Limit must be between 1 and 100');
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  // Add parsed values to request
+  req.pagination = {
+    page: pageNum,
+    limit: limitNum,
+    skip: (pageNum - 1) * limitNum
+  };
+
+  next();
+};
+
+// Sanitize input data
+const sanitizeInput = (req, res, next) => {
+  // Remove potentially dangerous characters from string inputs
+  const sanitizeString = (str) => {
+    if (typeof str !== 'string') return str;
+    return str.replace(/[<>\"'&]/g, '');
+  };
+
+  // Recursively sanitize object
+  const sanitizeObject = (obj) => {
+    if (typeof obj !== 'object' || obj === null) return obj;
+    
+    if (Array.isArray(obj)) {
+      return obj.map(sanitizeObject);
+    }
+    
+    const sanitized = {};
+    for (const [key, value] of Object.entries(obj)) {
+      sanitized[key] = typeof value === 'string' ? sanitizeString(value) : sanitizeObject(value);
+    }
+    return sanitized;
+  };
+
+  req.body = sanitizeObject(req.body);
+  req.query = sanitizeObject(req.query);
+  req.params = sanitizeObject(req.params);
+
+  next();
+};
+
+module.exports = {
+  validateObjectId,
+  validateCharacterCreation,
+  validateAttributeUpdate,
+  validateExperienceAddition,
+  validateItemEquip,
+  validateItemUnequip,
+  validatePlayerRegistration,
+  validatePlayerLogin,
+  validatePagination,
+  sanitizeInput
+};
