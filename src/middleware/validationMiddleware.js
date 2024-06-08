@@ -249,6 +249,162 @@ const validatePagination = (req, res, next) => {
   next();
 };
 
+// Validate NFT creation
+const validateNFTCreation = (req, res, next) => {
+  const { itemId, quantity } = req.body;
+  const errors = [];
+
+  if (!itemId || typeof itemId !== 'string') {
+    errors.push('Item ID is required and must be a string');
+  }
+
+  if (quantity !== undefined) {
+    if (typeof quantity !== 'number' || !Number.isInteger(quantity)) {
+      errors.push('Quantity must be an integer');
+    } else if (quantity < 1 || quantity > 10) {
+      errors.push('Quantity must be between 1 and 10');
+    }
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate NFT transfer
+const validateNFTTransfer = (req, res, next) => {
+  const { toPlayerId, transactionHash } = req.body;
+  const errors = [];
+
+  if (!toPlayerId || typeof toPlayerId !== 'string') {
+    errors.push('Recipient player ID is required and must be a string');
+  }
+
+  if (transactionHash && typeof transactionHash !== 'string') {
+    errors.push('Transaction hash must be a string');
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate NFT listing
+const validateNFTListing = (req, res, next) => {
+  const { price, currency, duration } = req.body;
+  const errors = [];
+
+  if (!price || typeof price !== 'number') {
+    errors.push('Price is required and must be a number');
+  } else if (price <= 0) {
+    errors.push('Price must be greater than 0');
+  }
+
+  const validCurrencies = ['ETH', 'USDC', 'USDT', 'GAME_TOKEN'];
+  if (currency && !validCurrencies.includes(currency)) {
+    errors.push(`Currency must be one of: ${validCurrencies.join(', ')}`);
+  }
+
+  if (duration !== undefined) {
+    if (typeof duration !== 'number' || !Number.isInteger(duration)) {
+      errors.push('Duration must be an integer');
+    } else if (duration < 1 || duration > 30) {
+      errors.push('Duration must be between 1 and 30 days');
+    }
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate NFT purchase
+const validateNFTPurchase = (req, res, next) => {
+  const { transactionHash } = req.body;
+  const errors = [];
+
+  if (transactionHash && typeof transactionHash !== 'string') {
+    errors.push('Transaction hash must be a string');
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate NFT enhancement
+const validateNFTEnhancement = (req, res, next) => {
+  const { materials } = req.body;
+  const errors = [];
+
+  if (!materials || !Array.isArray(materials)) {
+    errors.push('Materials array is required');
+  } else {
+    materials.forEach((material, index) => {
+      if (!material.itemId || typeof material.itemId !== 'string') {
+        errors.push(`Material ${index + 1}: Item ID is required and must be a string`);
+      }
+      if (!material.quantity || typeof material.quantity !== 'number' || !Number.isInteger(material.quantity)) {
+        errors.push(`Material ${index + 1}: Quantity is required and must be an integer`);
+      } else if (material.quantity < 1) {
+        errors.push(`Material ${index + 1}: Quantity must be at least 1`);
+      }
+    });
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate NFT repair
+const validateNFTRepair = (req, res, next) => {
+  const { repairAmount } = req.body;
+  const errors = [];
+
+  if (repairAmount !== undefined) {
+    if (typeof repairAmount !== 'number' || !Number.isInteger(repairAmount)) {
+      errors.push('Repair amount must be an integer');
+    } else if (repairAmount < 1 || repairAmount > 100) {
+      errors.push('Repair amount must be between 1 and 100');
+    }
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
 // Sanitize input data
 const sanitizeInput = (req, res, next) => {
   // Remove potentially dangerous characters from string inputs
@@ -289,5 +445,11 @@ module.exports = {
   validatePlayerRegistration,
   validatePlayerLogin,
   validatePagination,
+  validateNFTCreation,
+  validateNFTTransfer,
+  validateNFTListing,
+  validateNFTPurchase,
+  validateNFTEnhancement,
+  validateNFTRepair,
   sanitizeInput
 };
