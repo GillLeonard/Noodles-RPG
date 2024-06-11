@@ -405,6 +405,169 @@ const validateNFTRepair = (req, res, next) => {
   next();
 };
 
+// Validate battle creation
+const validateBattleCreation = (req, res, next) => {
+  const { battleType, participants, settings } = req.body;
+  const errors = [];
+
+  const validTypes = ['pve', 'pvp', 'guild', 'dungeon', 'boss', 'arena'];
+  if (!battleType || !validTypes.includes(battleType)) {
+    errors.push(`Battle type must be one of: ${validTypes.join(', ')}`);
+  }
+
+  if (participants && !Array.isArray(participants)) {
+    errors.push('Participants must be an array');
+  } else if (participants && participants.length < 1) {
+    errors.push('At least one participant is required');
+  }
+
+  if (settings && typeof settings !== 'object') {
+    errors.push('Settings must be an object');
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate battle ID
+const validateBattleId = (req, res, next) => {
+  const { battleId } = req.params;
+  const errors = [];
+
+  if (!battleId || typeof battleId !== 'string') {
+    errors.push('Battle ID is required and must be a string');
+  } else if (!battleId.startsWith('battle_')) {
+    errors.push('Invalid battle ID format');
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate battle join
+const validateBattleJoin = (req, res, next) => {
+  const { characterId } = req.body;
+  const errors = [];
+
+  if (!characterId || typeof characterId !== 'string') {
+    errors.push('Character ID is required and must be a string');
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate battle action
+const validateBattleAction = (req, res, next) => {
+  const { actionType, targetId, skillId, itemId } = req.body;
+  const errors = [];
+
+  const validActions = ['attack', 'defend', 'skill', 'item', 'flee', 'wait'];
+  if (!actionType || !validActions.includes(actionType)) {
+    errors.push(`Action type must be one of: ${validActions.join(', ')}`);
+  }
+
+  if (['attack', 'skill'].includes(actionType) && !targetId) {
+    errors.push('Target ID is required for attack and skill actions');
+  }
+
+  if (actionType === 'skill' && !skillId) {
+    errors.push('Skill ID is required for skill actions');
+  }
+
+  if (actionType === 'item' && !itemId) {
+    errors.push('Item ID is required for item actions');
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate battle end
+const validateBattleEnd = (req, res, next) => {
+  const { winnerId, isDraw } = req.body;
+  const errors = [];
+
+  if (isDraw === undefined || typeof isDraw !== 'boolean') {
+    errors.push('isDraw must be a boolean');
+  }
+
+  if (!isDraw && !winnerId) {
+    errors.push('Winner ID is required when battle is not a draw');
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate dungeon ID
+const validateDungeonId = (req, res, next) => {
+  const { dungeonId } = req.params;
+  const errors = [];
+
+  if (!dungeonId || typeof dungeonId !== 'string') {
+    errors.push('Dungeon ID is required and must be a string');
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate dungeon battle
+const validateDungeonBattle = (req, res, next) => {
+  const { characterId } = req.body;
+  const errors = [];
+
+  if (!characterId || typeof characterId !== 'string') {
+    errors.push('Character ID is required and must be a string');
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
 // Sanitize input data
 const sanitizeInput = (req, res, next) => {
   // Remove potentially dangerous characters from string inputs
@@ -451,5 +614,12 @@ module.exports = {
   validateNFTPurchase,
   validateNFTEnhancement,
   validateNFTRepair,
+  validateBattleCreation,
+  validateBattleId,
+  validateBattleJoin,
+  validateBattleAction,
+  validateBattleEnd,
+  validateDungeonId,
+  validateDungeonBattle,
   sanitizeInput
 };
