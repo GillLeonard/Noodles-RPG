@@ -25,12 +25,22 @@ db.once('open', () => {
   console.log('Connected to MongoDB');
 });
 
+// Import routes
+const characterRoutes = require('./routes/characterRoutes');
+const nftRoutes = require('./routes/nftRoutes');
+const battleRoutes = require('./routes/battleRoutes');
+
 // Routes
 app.get('/', (req, res) => {
   res.json({
     message: 'Welcome to Noodles RPG API',
     version: '1.0.0',
-    status: 'running'
+    status: 'running',
+    endpoints: {
+      characters: '/api/characters',
+      nfts: '/api/nfts',
+      battles: '/api/battles'
+    }
   });
 });
 
@@ -42,6 +52,11 @@ app.get('/health', (req, res) => {
     uptime: process.uptime()
   });
 });
+
+// API Routes
+app.use('/api/characters', characterRoutes);
+app.use('/api/nfts', nftRoutes);
+app.use('/api/battles', battleRoutes);
 
 // Error handling middleware
 app.use((err, req, res, next) => {
