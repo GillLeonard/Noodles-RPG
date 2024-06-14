@@ -29,6 +29,7 @@ db.once('open', () => {
 const characterRoutes = require('./routes/characterRoutes');
 const nftRoutes = require('./routes/nftRoutes');
 const battleRoutes = require('./routes/battleRoutes');
+const tokenRoutes = require('./routes/tokenRoutes');
 
 // Routes
 app.get('/', (req, res) => {
@@ -39,7 +40,8 @@ app.get('/', (req, res) => {
     endpoints: {
       characters: '/api/characters',
       nfts: '/api/nfts',
-      battles: '/api/battles'
+      battles: '/api/battles',
+      tokens: '/api/tokens'
     }
   });
 });
@@ -57,6 +59,7 @@ app.get('/health', (req, res) => {
 app.use('/api/characters', characterRoutes);
 app.use('/api/nfts', nftRoutes);
 app.use('/api/battles', battleRoutes);
+app.use('/api/tokens', tokenRoutes);
 
 // Error handling middleware
 app.use((err, req, res, next) => {

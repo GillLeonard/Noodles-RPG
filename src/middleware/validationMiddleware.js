@@ -568,6 +568,214 @@ const validateDungeonBattle = (req, res, next) => {
   next();
 };
 
+// Validate token ID
+const validateTokenId = (req, res, next) => {
+  const { tokenId } = req.params;
+  const errors = [];
+
+  if (!tokenId || typeof tokenId !== 'string') {
+    errors.push('Token ID is required and must be a string');
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate token transfer
+const validateTokenTransfer = (req, res, next) => {
+  const { toPlayerId, amount, description } = req.body;
+  const errors = [];
+
+  if (!toPlayerId || typeof toPlayerId !== 'string') {
+    errors.push('Recipient player ID is required and must be a string');
+  }
+
+  if (!amount || typeof amount !== 'number') {
+    errors.push('Amount is required and must be a number');
+  } else if (amount <= 0) {
+    errors.push('Amount must be greater than 0');
+  }
+
+  if (description && typeof description !== 'string') {
+    errors.push('Description must be a string');
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate staking
+const validateStaking = (req, res, next) => {
+  const { amount, duration } = req.body;
+  const errors = [];
+
+  if (!amount || typeof amount !== 'number') {
+    errors.push('Amount is required and must be a number');
+  } else if (amount <= 0) {
+    errors.push('Amount must be greater than 0');
+  }
+
+  if (duration !== undefined) {
+    if (typeof duration !== 'number' || !Number.isInteger(duration)) {
+      errors.push('Duration must be an integer');
+    } else if (duration < 1) {
+      errors.push('Duration must be at least 1 day');
+    }
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate staking ID
+const validateStakingId = (req, res, next) => {
+  const { stakingId } = req.params;
+  const errors = [];
+
+  if (!stakingId || typeof stakingId !== 'string') {
+    errors.push('Staking ID is required and must be a string');
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate token burn
+const validateTokenBurn = (req, res, next) => {
+  const { amount, reason } = req.body;
+  const errors = [];
+
+  if (!amount || typeof amount !== 'number') {
+    errors.push('Amount is required and must be a number');
+  } else if (amount <= 0) {
+    errors.push('Amount must be greater than 0');
+  }
+
+  if (reason && typeof reason !== 'string') {
+    errors.push('Reason must be a string');
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate proposal creation
+const validateProposalCreation = (req, res, next) => {
+  const { title, description, actions, votingPeriod } = req.body;
+  const errors = [];
+
+  if (!title || typeof title !== 'string') {
+    errors.push('Title is required and must be a string');
+  } else if (title.length < 5 || title.length > 100) {
+    errors.push('Title must be between 5 and 100 characters');
+  }
+
+  if (!description || typeof description !== 'string') {
+    errors.push('Description is required and must be a string');
+  } else if (description.length < 10 || description.length > 1000) {
+    errors.push('Description must be between 10 and 1000 characters');
+  }
+
+  if (!actions || !Array.isArray(actions)) {
+    errors.push('Actions must be an array');
+  } else if (actions.length === 0) {
+    errors.push('At least one action is required');
+  }
+
+  if (votingPeriod !== undefined) {
+    if (typeof votingPeriod !== 'number' || !Number.isInteger(votingPeriod)) {
+      errors.push('Voting period must be an integer');
+    } else if (votingPeriod < 1 || votingPeriod > 30) {
+      errors.push('Voting period must be between 1 and 30 days');
+    }
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate proposal ID
+const validateProposalId = (req, res, next) => {
+  const { proposalId } = req.params;
+  const errors = [];
+
+  if (!proposalId || typeof proposalId !== 'string') {
+    errors.push('Proposal ID is required and must be a string');
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate vote
+const validateVote = (req, res, next) => {
+  const { support, votingPower } = req.body;
+  const errors = [];
+
+  if (support === undefined || typeof support !== 'boolean') {
+    errors.push('Support must be a boolean (true for yes, false for no)');
+  }
+
+  if (votingPower !== undefined) {
+    if (typeof votingPower !== 'number') {
+      errors.push('Voting power must be a number');
+    } else if (votingPower < 0) {
+      errors.push('Voting power must be non-negative');
+    }
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
 // Sanitize input data
 const sanitizeInput = (req, res, next) => {
   // Remove potentially dangerous characters from string inputs
@@ -621,5 +829,13 @@ module.exports = {
   validateBattleEnd,
   validateDungeonId,
   validateDungeonBattle,
+  validateTokenId,
+  validateTokenTransfer,
+  validateStaking,
+  validateStakingId,
+  validateTokenBurn,
+  validateProposalCreation,
+  validateProposalId,
+  validateVote,
   sanitizeInput
 };
