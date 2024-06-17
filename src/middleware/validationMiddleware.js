@@ -776,6 +776,194 @@ const validateVote = (req, res, next) => {
   next();
 };
 
+// Validate guild creation
+const validateGuildCreation = (req, res, next) => {
+  const { name, tag, description, settings } = req.body;
+  const errors = [];
+
+  if (!name || typeof name !== 'string') {
+    errors.push('Guild name is required and must be a string');
+  } else if (name.length < 3 || name.length > 30) {
+    errors.push('Guild name must be between 3 and 30 characters');
+  }
+
+  if (!tag || typeof tag !== 'string') {
+    errors.push('Guild tag is required and must be a string');
+  } else if (tag.length < 2 || tag.length > 6) {
+    errors.push('Guild tag must be between 2 and 6 characters');
+  } else if (!/^[A-Z0-9]+$/.test(tag)) {
+    errors.push('Guild tag can only contain uppercase letters and numbers');
+  }
+
+  if (description && typeof description !== 'string') {
+    errors.push('Description must be a string');
+  } else if (description && description.length > 500) {
+    errors.push('Description must be less than 500 characters');
+  }
+
+  if (settings && typeof settings !== 'object') {
+    errors.push('Settings must be an object');
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate guild ID
+const validateGuildId = (req, res, next) => {
+  const { guildId } = req.params;
+  const errors = [];
+
+  if (!guildId || typeof guildId !== 'string') {
+    errors.push('Guild ID is required and must be a string');
+  } else if (!guildId.startsWith('guild_')) {
+    errors.push('Invalid guild ID format');
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate guild invite
+const validateGuildInvite = (req, res, next) => {
+  const { playerId } = req.body;
+  const errors = [];
+
+  if (!playerId || typeof playerId !== 'string') {
+    errors.push('Player ID is required and must be a string');
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate guild settings
+const validateGuildSettings = (req, res, next) => {
+  const { settings } = req.body;
+  const errors = [];
+
+  if (!settings || typeof settings !== 'object') {
+    errors.push('Settings must be an object');
+  } else {
+    if (settings.maxMembers !== undefined) {
+      if (typeof settings.maxMembers !== 'number' || !Number.isInteger(settings.maxMembers)) {
+        errors.push('Max members must be an integer');
+      } else if (settings.maxMembers < 10 || settings.maxMembers > 200) {
+        errors.push('Max members must be between 10 and 200');
+      }
+    }
+
+    if (settings.minLevel !== undefined) {
+      if (typeof settings.minLevel !== 'number' || !Number.isInteger(settings.minLevel)) {
+        errors.push('Min level must be an integer');
+      } else if (settings.minLevel < 1 || settings.minLevel > 100) {
+        errors.push('Min level must be between 1 and 100');
+      }
+    }
+
+    if (settings.isPublic !== undefined && typeof settings.isPublic !== 'boolean') {
+      errors.push('Is public must be a boolean');
+    }
+
+    if (settings.allowInvites !== undefined && typeof settings.allowInvites !== 'boolean') {
+      errors.push('Allow invites must be a boolean');
+    }
+
+    if (settings.requireApproval !== undefined && typeof settings.requireApproval !== 'boolean') {
+      errors.push('Require approval must be a boolean');
+    }
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate friend request
+const validateFriendRequest = (req, res, next) => {
+  const { playerId, message } = req.body;
+  const errors = [];
+
+  if (!playerId || typeof playerId !== 'string') {
+    errors.push('Player ID is required and must be a string');
+  }
+
+  if (message && typeof message !== 'string') {
+    errors.push('Message must be a string');
+  } else if (message && message.length > 200) {
+    errors.push('Message must be less than 200 characters');
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
+// Validate player search
+const validatePlayerSearch = (req, res, next) => {
+  const { query, page, limit } = req.query;
+  const errors = [];
+
+  if (!query || typeof query !== 'string') {
+    errors.push('Search query is required and must be a string');
+  } else if (query.length < 2) {
+    errors.push('Search query must be at least 2 characters');
+  } else if (query.length > 50) {
+    errors.push('Search query must be less than 50 characters');
+  }
+
+  if (page !== undefined) {
+    const pageNum = parseInt(page);
+    if (isNaN(pageNum) || pageNum < 1) {
+      errors.push('Page must be a positive integer');
+    }
+  }
+
+  if (limit !== undefined) {
+    const limitNum = parseInt(limit);
+    if (isNaN(limitNum) || limitNum < 1 || limitNum > 50) {
+      errors.push('Limit must be between 1 and 50');
+    }
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: errors
+    });
+  }
+
+  next();
+};
+
 // Sanitize input data
 const sanitizeInput = (req, res, next) => {
   // Remove potentially dangerous characters from string inputs
@@ -837,5 +1025,11 @@ module.exports = {
   validateProposalCreation,
   validateProposalId,
   validateVote,
+  validateGuildCreation,
+  validateGuildId,
+  validateGuildInvite,
+  validateGuildSettings,
+  validateFriendRequest,
+  validatePlayerSearch,
   sanitizeInput
 };
