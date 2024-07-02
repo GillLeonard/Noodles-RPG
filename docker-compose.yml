@@ -1,0 +1,76 @@
+version: '3.8'
+
+services:
+  # MongoDB database
+  mongodb:
+    image: mongo:7.0
+    container_name: noodles-rpg-mongodb
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: password
+      MONGO_INITDB_DATABASE: noodles-rpg
+    volumes:
+      - mongodb_data:/data/db
+      - ./scripts/mongo-init.js:/docker-entrypoint-initdb.d/mongo-init.js:ro
+    networks:
+      - noodles-network
+
+  # Redis cache
+  redis:
+    image: redis:7.2-alpine
+    container_name: noodles-rpg-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - noodles-network
+
+  # Noodles RPG application
+  app:
+    build: .
+    container_name: noodles-rpg-app
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      MONGODB_URI: mongodb://admin:password@mongodb:27017/noodles-rpg?authSource=admin
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: your-production-jwt-secret
+      PORT: 3000
+    depends_on:
+      - mongodb
+      - redis
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - noodles-network
+
+  # Nginx reverse proxy
+  nginx:
+    image: nginx:alpine
+    container_name: noodles-rpg-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./ssl:/etc/nginx/ssl:ro
+    depends_on:
+      - app
+    networks:
+      - noodles-network
+
+volumes:
+  mongodb_data:
+  redis_data:
+
+networks:
+  noodles-network:
+    driver: bridge
