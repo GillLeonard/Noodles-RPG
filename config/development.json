@@ -1,0 +1,55 @@
+{
+  "server": {
+    "port": 3000,
+    "host": "0.0.0.0",
+    "cors": {
+      "origin": ["http://localhost:3000", "http://localhost:3001"],
+      "credentials": true
+    }
+  },
+  "database": {
+    "mongodb": {
+      "uri": "mongodb://localhost:27017/noodles-rpg-dev",
+      "options": {
+        "maxPoolSize": 10,
+        "serverSelectionTimeoutMS": 5000,
+        "socketTimeoutMS": 45000
+      }
+    }
+  },
+  "auth": {
+    "jwt": {
+      "secret": "development-secret-key-change-in-production",
+      "expiresIn": "24h",
+      "refreshExpiresIn": "7d"
+    }
+  },
+  "blockchain": {
+    "network": "testnet",
+    "rpcUrls": {
+      "mainnet": "https://mainnet.infura.io/v3/YOUR_PROJECT_ID",
+      "polygon": "https://polygon-rpc.com",
+      "bsc": "https://bsc-dataseed.binance.org",
+      "testnet": "http://localhost:8545"
+    }
+  },
+  "game": {
+    "maxLevel": 100,
+    "maxGuildMembers": 200,
+    "maxInventorySize": 100,
+    "experience": {
+      "baseMultiplier": 100,
+      "levelMultiplier": 1.2
+    }
+  },
+  "logging": {
+    "level": "debug",
+    "enableConsole": true,
+    "enableFile": false
+  },
+  "cache": {
+    "enabled": true,
+    "ttl": 300,
+    "maxKeys": 1000
+  }
+}
