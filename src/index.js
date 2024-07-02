@@ -31,6 +31,7 @@ const nftRoutes = require('./routes/nftRoutes');
 const battleRoutes = require('./routes/battleRoutes');
 const tokenRoutes = require('./routes/tokenRoutes');
 const socialRoutes = require('./routes/socialRoutes');
+const healthRoutes = require('./routes/healthRoutes');
 
 // Routes
 app.get('/', (req, res) => {
@@ -63,6 +64,7 @@ app.use('/api/nfts', nftRoutes);
 app.use('/api/battles', battleRoutes);
 app.use('/api/tokens', tokenRoutes);
 app.use('/api/social', socialRoutes);
+app.use('/api/health', healthRoutes);
 
 // Error handling middleware
 app.use((err, req, res, next) => {
