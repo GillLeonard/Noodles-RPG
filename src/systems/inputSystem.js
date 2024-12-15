@@ -1,7 +1,7 @@
 // Input system for the Noodles RPG game
 
 const { logger } = require('../utils/logger');
-const { eventManager, EVENT_TYPES } = require('../utils/events');
+const { eventManager } = require('../utils/events');
 
 /**
  * Input types
@@ -10,9 +10,7 @@ const INPUT_TYPES = {
   KEYBOARD: 'keyboard',
   MOUSE: 'mouse',
   TOUCH: 'touch',
-  GAMEPAD: 'gamepad',
-  GYROSCOPE: 'gyroscope',
-  ACCELEROMETER: 'accelerometer'
+  GAMEPAD: 'gamepad'
 };
 
 /**
@@ -20,28 +18,18 @@ const INPUT_TYPES = {
  */
 const INPUT_STATES = {
   PRESSED: 'pressed',
-  RELEASED: 'released',
   HELD: 'held',
+  RELEASED: 'released',
   IDLE: 'idle'
 };
 
 /**
- * Input actions
+ * Mouse buttons
  */
-const INPUT_ACTIONS = {
-  MOVE_UP: 'move_up',
-  MOVE_DOWN: 'move_down',
-  MOVE_LEFT: 'move_left',
-  MOVE_RIGHT: 'move_right',
-  JUMP: 'jump',
-  ATTACK: 'attack',
-  DEFEND: 'defend',
-  INTERACT: 'interact',
-  INVENTORY: 'inventory',
-  MENU: 'menu',
-  CHAT: 'chat',
-  CAMERA_ZOOM: 'camera_zoom',
-  CAMERA_ROTATE: 'camera_rotate'
+const MOUSE_BUTTONS = {
+  LEFT: 0,
+  MIDDLE: 1,
+  RIGHT: 2
 };
 
 /**
@@ -49,545 +37,583 @@ const INPUT_ACTIONS = {
  */
 class InputSystem {
   constructor() {
-    this.inputs = new Map();
-    this.inputMappings = new Map();
-    this.inputConfigs = new Map();
+    this.keyStates = new Map();
+    this.mouseStates = new Map();
+    this.touchStates = new Map();
+    this.gamepadStates = new Map();
+    this.inputBindings = new Map();
     this.inputHistory = [];
-    this.inputQueue = [];
-    this.initializeDefaultConfigs();
-  }
-
-  /**
-   * Initialize default input configurations
-   */
-  initializeDefaultConfigs() {
-    // Keyboard configuration
-    this.addInputConfig('keyboard', {
-      name: 'Keyboard Input',
-      description: 'Configuration for keyboard input',
-      type: INPUT_TYPES.KEYBOARD,
+    this.inputSettings = {
       enabled: true,
+      mouseSensitivity: 1.0,
+      touchSensitivity: 1.0,
+      gamepadDeadzone: 0.1,
+      doubleClickTime: 300,
+      holdTime: 500,
       repeatDelay: 500,
-      repeatRate: 50,
-      deadZone: 0,
-      sensitivity: 1.0
-    });
-
-    // Mouse configuration
-    this.addInputConfig('mouse', {
-      name: 'Mouse Input',
-      description: 'Configuration for mouse input',
-      type: INPUT_TYPES.MOUSE,
-      enabled: true,
-      sensitivity: 1.0,
-      acceleration: 1.0,
-      smoothing: 0.5,
-      deadZone: 0
-    });
-
-    // Touch configuration
-    this.addInputConfig('touch', {
-      name: 'Touch Input',
-      description: 'Configuration for touch input',
-      type: INPUT_TYPES.TOUCH,
-      enabled: true,
-      sensitivity: 1.0,
-      multiTouch: true,
-      maxTouches: 10,
-      deadZone: 5
-    });
-
-    // Gamepad configuration
-    this.addInputConfig('gamepad', {
-      name: 'Gamepad Input',
-      description: 'Configuration for gamepad input',
-      type: INPUT_TYPES.GAMEPAD,
-      enabled: true,
-      deadZone: 0.1,
-      sensitivity: 1.0,
-      vibration: true,
-      maxGamepads: 4
-    });
-
-    // Initialize input mappings
-    this.initializeInputMappings();
-
-    logger.info('Input system initialized with default configurations');
+      repeatRate: 50
+    };
+    this.mousePosition = { x: 0, y: 0 };
+    this.mouseDelta = { x: 0, y: 0 };
+    this.scrollDelta = { x: 0, y: 0 };
+    this.initializeInputBindings();
+    logger.info('Input system initialized');
   }
 
   /**
-   * Initialize input mappings
+   * Initialize default input bindings
    */
-  initializeInputMappings() {
-    // Keyboard mappings
-    this.addInputMapping('keyboard', {
-      [INPUT_ACTIONS.MOVE_UP]: ['KeyW', 'ArrowUp'],
-      [INPUT_ACTIONS.MOVE_DOWN]: ['KeyS', 'ArrowDown'],
-      [INPUT_ACTIONS.MOVE_LEFT]: ['KeyA', 'ArrowLeft'],
-      [INPUT_ACTIONS.MOVE_RIGHT]: ['KeyD', 'ArrowRight'],
-      [INPUT_ACTIONS.JUMP]: ['Space'],
-      [INPUT_ACTIONS.ATTACK]: ['KeyF'],
-      [INPUT_ACTIONS.DEFEND]: ['KeyG'],
-      [INPUT_ACTIONS.INTERACT]: ['KeyE'],
-      [INPUT_ACTIONS.INVENTORY]: ['KeyI'],
-      [INPUT_ACTIONS.MENU]: ['Escape'],
-      [INPUT_ACTIONS.CHAT]: ['Enter']
-    });
+  initializeInputBindings() {
+    // Movement bindings
+    this.bindInput('move_forward', { type: INPUT_TYPES.KEYBOARD, key: 'KeyW' });
+    this.bindInput('move_backward', { type: INPUT_TYPES.KEYBOARD, key: 'KeyS' });
+    this.bindInput('move_left', { type: INPUT_TYPES.KEYBOARD, key: 'KeyA' });
+    this.bindInput('move_right', { type: INPUT_TYPES.KEYBOARD, key: 'KeyD' });
+    
+    // Action bindings
+    this.bindInput('jump', { type: INPUT_TYPES.KEYBOARD, key: 'Space' });
+    this.bindInput('attack', { type: INPUT_TYPES.MOUSE, button: MOUSE_BUTTONS.LEFT });
+    this.bindInput('block', { type: INPUT_TYPES.MOUSE, button: MOUSE_BUTTONS.RIGHT });
+    this.bindInput('interact', { type: INPUT_TYPES.KEYBOARD, key: 'KeyE' });
+    this.bindInput('inventory', { type: INPUT_TYPES.KEYBOARD, key: 'KeyI' });
+    this.bindInput('menu', { type: INPUT_TYPES.KEYBOARD, key: 'Escape' });
 
-    // Mouse mappings
-    this.addInputMapping('mouse', {
-      [INPUT_ACTIONS.ATTACK]: ['MouseLeft'],
-      [INPUT_ACTIONS.DEFEND]: ['MouseRight'],
-      [INPUT_ACTIONS.INTERACT]: ['MouseMiddle'],
-      [INPUT_ACTIONS.CAMERA_ZOOM]: ['MouseWheel'],
-      [INPUT_ACTIONS.CAMERA_ROTATE]: ['MouseMove']
-    });
+    // Camera bindings
+    this.bindInput('camera_look', { type: INPUT_TYPES.MOUSE, movement: true });
+    this.bindInput('camera_zoom', { type: INPUT_TYPES.MOUSE, wheel: true });
 
-    // Touch mappings
-    this.addInputMapping('touch', {
-      [INPUT_ACTIONS.MOVE_UP]: ['TouchUp'],
-      [INPUT_ACTIONS.MOVE_DOWN]: ['TouchDown'],
-      [INPUT_ACTIONS.MOVE_LEFT]: ['TouchLeft'],
-      [INPUT_ACTIONS.MOVE_RIGHT]: ['TouchRight'],
-      [INPUT_ACTIONS.ATTACK]: ['TouchTap'],
-      [INPUT_ACTIONS.INTERACT]: ['TouchLongPress']
-    });
-
-    // Gamepad mappings
-    this.addInputMapping('gamepad', {
-      [INPUT_ACTIONS.MOVE_UP]: ['DPadUp', 'LeftStickUp'],
-      [INPUT_ACTIONS.MOVE_DOWN]: ['DPadDown', 'LeftStickDown'],
-      [INPUT_ACTIONS.MOVE_LEFT]: ['DPadLeft', 'LeftStickLeft'],
-      [INPUT_ACTIONS.MOVE_RIGHT]: ['DPadRight', 'LeftStickRight'],
-      [INPUT_ACTIONS.JUMP]: ['ButtonA'],
-      [INPUT_ACTIONS.ATTACK]: ['ButtonX'],
-      [INPUT_ACTIONS.DEFEND]: ['ButtonY'],
-      [INPUT_ACTIONS.INTERACT]: ['ButtonB'],
-      [INPUT_ACTIONS.INVENTORY]: ['ButtonStart'],
-      [INPUT_ACTIONS.MENU]: ['ButtonSelect']
-    });
+    logger.info('Default input bindings initialized');
   }
 
   /**
-   * Add input configuration
+   * Bind input action
    */
-  addInputConfig(configId, configData) {
-    const config = {
-      configId,
-      name: configData.name,
-      description: configData.description,
-      type: configData.type,
-      enabled: configData.enabled !== false,
-      repeatDelay: configData.repeatDelay || 500,
-      repeatRate: configData.repeatRate || 50,
-      deadZone: configData.deadZone || 0,
-      sensitivity: configData.sensitivity || 1.0,
-      acceleration: configData.acceleration || 1.0,
-      smoothing: configData.smoothing || 0.5,
-      multiTouch: configData.multiTouch || false,
-      maxTouches: configData.maxTouches || 1,
-      vibration: configData.vibration || false,
-      maxGamepads: configData.maxGamepads || 1,
+  bindInput(actionId, inputConfig) {
+    const binding = {
+      actionId,
+      type: inputConfig.type,
+      key: inputConfig.key || null,
+      button: inputConfig.button !== undefined ? inputConfig.button : null,
+      movement: inputConfig.movement || false,
+      wheel: inputConfig.wheel || false,
+      touchGesture: inputConfig.touchGesture || null,
+      gamepadButton: inputConfig.gamepadButton !== undefined ? inputConfig.gamepadButton : null,
+      gamepadAxis: inputConfig.gamepadAxis !== undefined ? inputConfig.gamepadAxis : null,
+      modifiers: inputConfig.modifiers || [],
+      enabled: inputConfig.enabled !== false,
       createdAt: Date.now()
     };
 
-    this.inputConfigs.set(configId, config);
-    logger.info('Input configuration added', { configId, name: config.name });
+    this.inputBindings.set(actionId, binding);
+    eventManager.emit('input.binding_created', { actionId, type: binding.type });
+    logger.info('Input binding created', { actionId, type: binding.type });
+    return binding;
   }
 
   /**
-   * Add input mapping
+   * Handle keyboard event
    */
-  addInputMapping(inputType, mappings) {
-    this.inputMappings.set(inputType, mappings);
-    logger.info('Input mapping added', { inputType, actionCount: Object.keys(mappings).length });
-  }
-
-  /**
-   * Register input
-   */
-  registerInput(inputId, inputType, options = {}) {
-    const config = this.inputConfigs.get(inputType);
-    if (!config) {
-      throw new Error('Input configuration not found');
+  handleKeyboardEvent(eventType, keyCode, modifiers = []) {
+    if (!this.inputSettings.enabled) {
+      return;
     }
 
-    if (!config.enabled) {
-      throw new Error('Input configuration is disabled');
-    }
-
-    const input = {
-      inputId,
-      inputType,
+    const currentTime = Date.now();
+    const keyState = this.keyStates.get(keyCode) || {
       state: INPUT_STATES.IDLE,
-      value: 0,
-      rawValue: 0,
-      normalizedValue: 0,
-      timestamp: Date.now(),
-      duration: 0,
-      repeatCount: 0,
-      metadata: options.metadata || {},
-      createdAt: Date.now(),
-      lastUpdate: Date.now()
+      pressTime: 0,
+      holdTime: 0,
+      releaseTime: 0,
+      repeatTime: 0
     };
 
-    this.inputs.set(inputId, input);
+    switch (eventType) {
+      case 'keydown':
+        if (keyState.state === INPUT_STATES.IDLE || keyState.state === INPUT_STATES.RELEASED) {
+          keyState.state = INPUT_STATES.PRESSED;
+          keyState.pressTime = currentTime;
+          keyState.holdTime = 0;
+        } else if (keyState.state === INPUT_STATES.HELD) {
+          // Handle key repeat
+          if (currentTime - keyState.repeatTime >= this.inputSettings.repeatRate) {
+            keyState.repeatTime = currentTime;
+            this.triggerInputAction(keyCode, INPUT_TYPES.KEYBOARD, INPUT_STATES.HELD, modifiers);
+          }
+        }
+        break;
 
-    // Emit input registered event
-    eventManager.emit('input.registered', {
-      inputId,
-      inputType
+      case 'keyup':
+        keyState.state = INPUT_STATES.RELEASED;
+        keyState.releaseTime = currentTime;
+        keyState.holdTime = currentTime - keyState.pressTime;
+        break;
+    }
+
+    this.keyStates.set(keyCode, keyState);
+
+    // Trigger input actions
+    this.triggerInputAction(keyCode, INPUT_TYPES.KEYBOARD, keyState.state, modifiers);
+
+    // Add to input history
+    this.addToInputHistory({
+      type: INPUT_TYPES.KEYBOARD,
+      eventType,
+      keyCode,
+      modifiers,
+      state: keyState.state,
+      timestamp: currentTime
     });
-
-    logger.info('Input registered', { inputId, inputType });
-    return input;
   }
 
   /**
-   * Process input
+   * Handle mouse event
    */
-  processInput(inputId, rawValue, options = {}) {
-    const input = this.inputs.get(inputId);
-    if (!input) {
-      throw new Error('Input not found');
+  handleMouseEvent(eventType, button, position, modifiers = []) {
+    if (!this.inputSettings.enabled) {
+      return;
     }
 
-    const config = this.inputConfigs.get(input.inputType);
-    if (!config) {
-      throw new Error('Input configuration not found');
+    const currentTime = Date.now();
+
+    // Update mouse position and delta
+    if (position) {
+      this.mouseDelta.x = position.x - this.mousePosition.x;
+      this.mouseDelta.y = position.y - this.mousePosition.y;
+      this.mousePosition.x = position.x;
+      this.mousePosition.y = position.y;
+
+      // Apply sensitivity
+      this.mouseDelta.x *= this.inputSettings.mouseSensitivity;
+      this.mouseDelta.y *= this.inputSettings.mouseSensitivity;
     }
 
-    // Apply dead zone
-    const deadZoneValue = this.applyDeadZone(rawValue, config.deadZone);
-    
-    // Apply sensitivity
-    const sensitivityValue = this.applySensitivity(deadZoneValue, config.sensitivity);
-    
-    // Apply smoothing
-    const smoothedValue = this.applySmoothing(sensitivityValue, input, config.smoothing);
+    if (button !== undefined) {
+      const mouseState = this.mouseStates.get(button) || {
+        state: INPUT_STATES.IDLE,
+        pressTime: 0,
+        holdTime: 0,
+        releaseTime: 0,
+        clickCount: 0,
+        lastClickTime: 0
+      };
 
-    // Update input
-    input.rawValue = rawValue;
-    input.value = smoothedValue;
-    input.normalizedValue = this.normalizeValue(smoothedValue);
-    input.timestamp = Date.now();
-    input.duration = input.timestamp - input.lastUpdate;
-    input.lastUpdate = input.timestamp;
+      switch (eventType) {
+        case 'mousedown':
+          mouseState.state = INPUT_STATES.PRESSED;
+          mouseState.pressTime = currentTime;
+          mouseState.holdTime = 0;
+          break;
 
-    // Determine state
-    const newState = this.determineInputState(input, config);
-    if (newState !== input.state) {
-      input.state = newState;
-      this.handleInputStateChange(input, newState);
+        case 'mouseup':
+          mouseState.state = INPUT_STATES.RELEASED;
+          mouseState.releaseTime = currentTime;
+          mouseState.holdTime = currentTime - mouseState.pressTime;
+
+          // Handle double click
+          if (currentTime - mouseState.lastClickTime <= this.inputSettings.doubleClickTime) {
+            mouseState.clickCount++;
+          } else {
+            mouseState.clickCount = 1;
+          }
+          mouseState.lastClickTime = currentTime;
+          break;
+      }
+
+      this.mouseStates.set(button, mouseState);
+
+      // Trigger input actions
+      this.triggerInputAction(button, INPUT_TYPES.MOUSE, mouseState.state, modifiers);
+    }
+
+    // Handle mouse movement
+    if (eventType === 'mousemove') {
+      this.triggerInputAction('movement', INPUT_TYPES.MOUSE, INPUT_STATES.HELD, modifiers, {
+        position: this.mousePosition,
+        delta: this.mouseDelta
+      });
     }
 
     // Add to input history
-    this.addToInputHistory(input);
-
-    // Emit input processed event
-    eventManager.emit('input.processed', {
-      inputId,
-      inputType: input.inputType,
-      value: input.value,
-      state: input.state
-    });
-
-    logger.debug('Input processed', {
-      inputId,
-      inputType: input.inputType,
-      value: input.value,
-      state: input.state
+    this.addToInputHistory({
+      type: INPUT_TYPES.MOUSE,
+      eventType,
+      button,
+      position: { ...this.mousePosition },
+      delta: { ...this.mouseDelta },
+      modifiers,
+      timestamp: currentTime
     });
   }
 
   /**
-   * Apply dead zone
+   * Handle wheel event
    */
-  applyDeadZone(value, deadZone) {
-    if (Math.abs(value) < deadZone) {
-      return 0;
+  handleWheelEvent(deltaX, deltaY, modifiers = []) {
+    if (!this.inputSettings.enabled) {
+      return;
     }
-    return value;
+
+    const currentTime = Date.now();
+
+    this.scrollDelta.x = deltaX;
+    this.scrollDelta.y = deltaY;
+
+    // Trigger input actions
+    this.triggerInputAction('wheel', INPUT_TYPES.MOUSE, INPUT_STATES.PRESSED, modifiers, {
+      delta: { ...this.scrollDelta }
+    });
+
+    // Add to input history
+    this.addToInputHistory({
+      type: INPUT_TYPES.MOUSE,
+      eventType: 'wheel',
+      delta: { ...this.scrollDelta },
+      modifiers,
+      timestamp: currentTime
+    });
   }
 
   /**
-   * Apply sensitivity
+   * Handle touch event
    */
-  applySensitivity(value, sensitivity) {
-    return value * sensitivity;
-  }
-
-  /**
-   * Apply smoothing
-   */
-  applySmoothing(value, input, smoothing) {
-    if (smoothing <= 0) return value;
-    
-    const smoothedValue = input.value + (value - input.value) * smoothing;
-    return smoothedValue;
-  }
-
-  /**
-   * Normalize value
-   */
-  normalizeValue(value) {
-    return Math.max(-1, Math.min(1, value));
-  }
-
-  /**
-   * Determine input state
-   */
-  determineInputState(input, config) {
-    const threshold = 0.1;
-    
-    if (Math.abs(input.value) < threshold) {
-      return INPUT_STATES.IDLE;
-    } else if (input.state === INPUT_STATES.IDLE) {
-      return INPUT_STATES.PRESSED;
-    } else if (input.state === INPUT_STATES.PRESSED) {
-      return INPUT_STATES.HELD;
-    } else if (input.state === INPUT_STATES.HELD) {
-      return INPUT_STATES.HELD;
-    } else {
-      return INPUT_STATES.RELEASED;
+  handleTouchEvent(eventType, touches, modifiers = []) {
+    if (!this.inputSettings.enabled) {
+      return;
     }
-  }
 
-  /**
-   * Handle input state change
-   */
-  handleInputStateChange(input, newState) {
-    switch (newState) {
-      case INPUT_STATES.PRESSED:
-        this.handleInputPressed(input);
-        break;
-      case INPUT_STATES.RELEASED:
-        this.handleInputReleased(input);
-        break;
-      case INPUT_STATES.HELD:
-        this.handleInputHeld(input);
-        break;
-      case INPUT_STATES.IDLE:
-        this.handleInputIdle(input);
-        break;
+    const currentTime = Date.now();
+
+    for (const touch of touches) {
+      const touchId = touch.identifier;
+      const touchState = this.touchStates.get(touchId) || {
+        state: INPUT_STATES.IDLE,
+        startPosition: { x: 0, y: 0 },
+        currentPosition: { x: 0, y: 0 },
+        delta: { x: 0, y: 0 },
+        startTime: 0,
+        duration: 0
+      };
+
+      switch (eventType) {
+        case 'touchstart':
+          touchState.state = INPUT_STATES.PRESSED;
+          touchState.startPosition = { x: touch.clientX, y: touch.clientY };
+          touchState.currentPosition = { x: touch.clientX, y: touch.clientY };
+          touchState.startTime = currentTime;
+          touchState.duration = 0;
+          break;
+
+        case 'touchmove':
+          touchState.state = INPUT_STATES.HELD;
+          touchState.delta.x = touch.clientX - touchState.currentPosition.x;
+          touchState.delta.y = touch.clientY - touchState.currentPosition.y;
+          touchState.currentPosition = { x: touch.clientX, y: touch.clientY };
+          touchState.duration = currentTime - touchState.startTime;
+
+          // Apply sensitivity
+          touchState.delta.x *= this.inputSettings.touchSensitivity;
+          touchState.delta.y *= this.inputSettings.touchSensitivity;
+          break;
+
+        case 'touchend':
+          touchState.state = INPUT_STATES.RELEASED;
+          touchState.duration = currentTime - touchState.startTime;
+          break;
+      }
+
+      this.touchStates.set(touchId, touchState);
+
+      // Trigger input actions
+      this.triggerInputAction(touchId, INPUT_TYPES.TOUCH, touchState.state, modifiers, {
+        position: touchState.currentPosition,
+        startPosition: touchState.startPosition,
+        delta: touchState.delta,
+        duration: touchState.duration
+      });
     }
-  }
 
-  /**
-   * Handle input pressed
-   */
-  handleInputPressed(input) {
-    input.repeatCount = 0;
-    
-    // Emit input pressed event
-    eventManager.emit('input.pressed', {
-      inputId: input.inputId,
-      inputType: input.inputType,
-      value: input.value
-    });
-
-    logger.debug('Input pressed', {
-      inputId: input.inputId,
-      inputType: input.inputType,
-      value: input.value
+    // Add to input history
+    this.addToInputHistory({
+      type: INPUT_TYPES.TOUCH,
+      eventType,
+      touches: touches.map(t => ({
+        identifier: t.identifier,
+        position: { x: t.clientX, y: t.clientY }
+      })),
+      modifiers,
+      timestamp: currentTime
     });
   }
 
   /**
-   * Handle input released
+   * Handle gamepad event
    */
-  handleInputReleased(input) {
-    // Emit input released event
-    eventManager.emit('input.released', {
-      inputId: input.inputId,
-      inputType: input.inputType,
-      value: input.value,
-      duration: input.duration
-    });
+  handleGamepadEvent(gamepadIndex, buttons, axes) {
+    if (!this.inputSettings.enabled) {
+      return;
+    }
 
-    logger.debug('Input released', {
-      inputId: input.inputId,
-      inputType: input.inputType,
-      value: input.value,
-      duration: input.duration
+    const currentTime = Date.now();
+    const gamepadState = this.gamepadStates.get(gamepadIndex) || {
+      buttons: new Map(),
+      axes: new Map(),
+      lastUpdate: 0
+    };
+
+    // Handle buttons
+    for (let i = 0; i < buttons.length; i++) {
+      const button = buttons[i];
+      const buttonState = gamepadState.buttons.get(i) || {
+        state: INPUT_STATES.IDLE,
+        value: 0,
+        pressTime: 0
+      };
+
+      if (button.pressed && !buttonState.pressed) {
+        buttonState.state = INPUT_STATES.PRESSED;
+        buttonState.pressTime = currentTime;
+      } else if (!button.pressed && buttonState.pressed) {
+        buttonState.state = INPUT_STATES.RELEASED;
+      } else if (button.pressed) {
+        buttonState.state = INPUT_STATES.HELD;
+      } else {
+        buttonState.state = INPUT_STATES.IDLE;
+      }
+
+      buttonState.value = button.value;
+      buttonState.pressed = button.pressed;
+      gamepadState.buttons.set(i, buttonState);
+
+      // Trigger input actions
+      this.triggerInputAction(i, INPUT_TYPES.GAMEPAD, buttonState.state, [], {
+        gamepadIndex,
+        value: buttonState.value
+      });
+    }
+
+    // Handle axes
+    for (let i = 0; i < axes.length; i++) {
+      const axisValue = axes[i];
+      const axisState = gamepadState.axes.get(i) || {
+        value: 0,
+        deadzone: this.inputSettings.gamepadDeadzone
+      };
+
+      // Apply deadzone
+      const adjustedValue = Math.abs(axisValue) > axisState.deadzone ? axisValue : 0;
+      axisState.value = adjustedValue;
+      gamepadState.axes.set(i, axisState);
+
+      // Trigger input actions if value changed significantly
+      if (Math.abs(adjustedValue - axisState.previousValue) > 0.01) {
+        this.triggerInputAction(i, INPUT_TYPES.GAMEPAD, INPUT_STATES.HELD, [], {
+          gamepadIndex,
+          axis: i,
+          value: adjustedValue
+        });
+        axisState.previousValue = adjustedValue;
+      }
+    }
+
+    gamepadState.lastUpdate = currentTime;
+    this.gamepadStates.set(gamepadIndex, gamepadState);
+
+    // Add to input history
+    this.addToInputHistory({
+      type: INPUT_TYPES.GAMEPAD,
+      gamepadIndex,
+      buttons: buttons.map((b, i) => ({ index: i, pressed: b.pressed, value: b.value })),
+      axes: axes.map((a, i) => ({ index: i, value: a })),
+      timestamp: currentTime
     });
   }
 
   /**
-   * Handle input held
+   * Trigger input action
    */
-  handleInputHeld(input) {
-    input.repeatCount++;
-    
-    // Emit input held event
-    eventManager.emit('input.held', {
-      inputId: input.inputId,
-      inputType: input.inputType,
-      value: input.value,
-      repeatCount: input.repeatCount
-    });
+  triggerInputAction(inputId, inputType, state, modifiers = [], data = {}) {
+    // Find matching bindings
+    for (const [actionId, binding] of this.inputBindings) {
+      if (!binding.enabled || binding.type !== inputType) {
+        continue;
+      }
 
-    logger.debug('Input held', {
-      inputId: input.inputId,
-      inputType: input.inputType,
-      value: input.value,
-      repeatCount: input.repeatCount
-    });
-  }
+      let matches = false;
 
-  /**
-   * Handle input idle
-   */
-  handleInputIdle(input) {
-    // Emit input idle event
-    eventManager.emit('input.idle', {
-      inputId: input.inputId,
-      inputType: input.inputType
-    });
+      switch (inputType) {
+        case INPUT_TYPES.KEYBOARD:
+          matches = binding.key === inputId;
+          break;
+        case INPUT_TYPES.MOUSE:
+          if (binding.movement && inputId === 'movement') {
+            matches = true;
+          } else if (binding.wheel && inputId === 'wheel') {
+            matches = true;
+          } else {
+            matches = binding.button === inputId;
+          }
+          break;
+        case INPUT_TYPES.TOUCH:
+          matches = true; // Touch events are handled differently
+          break;
+        case INPUT_TYPES.GAMEPAD:
+          matches = binding.gamepadButton === inputId || binding.gamepadAxis === inputId;
+          break;
+      }
 
-    logger.debug('Input idle', {
-      inputId: input.inputId,
-      inputType: input.inputType
-    });
+      // Check modifiers
+      if (matches && binding.modifiers.length > 0) {
+        matches = binding.modifiers.every(mod => modifiers.includes(mod));
+      }
+
+      if (matches) {
+        eventManager.emit('input.action_triggered', {
+          actionId,
+          inputType,
+          state,
+          modifiers,
+          data,
+          timestamp: Date.now()
+        });
+
+        logger.debug('Input action triggered', { actionId, inputType, state });
+      }
+    }
   }
 
   /**
    * Add to input history
    */
-  addToInputHistory(input) {
-    this.inputHistory.push({
-      inputId: input.inputId,
-      inputType: input.inputType,
-      value: input.value,
-      state: input.state,
-      timestamp: input.timestamp
-    });
+  addToInputHistory(inputEvent) {
+    this.inputHistory.push(inputEvent);
 
-    // Keep only last 1000 inputs
-    if (this.inputHistory.length > 1000) {
-      this.inputHistory = this.inputHistory.slice(-1000);
+    // Keep only recent history (last 100 events)
+    if (this.inputHistory.length > 100) {
+      this.inputHistory = this.inputHistory.slice(-100);
     }
   }
 
   /**
-   * Get input action
+   * Update input states
    */
-  getInputAction(inputId) {
-    const input = this.inputs.get(inputId);
-    if (!input) return null;
+  updateInputStates() {
+    const currentTime = Date.now();
 
-    const mappings = this.inputMappings.get(input.inputType);
-    if (!mappings) return null;
-
-    for (const [action, keys] of Object.entries(mappings)) {
-      if (keys.includes(inputId)) {
-        return action;
-      }
-    }
-
-    return null;
-  }
-
-  /**
-   * Get input by action
-   */
-  getInputByAction(action) {
-    const inputs = [];
-    
-    for (const [inputType, mappings] of this.inputMappings.entries()) {
-      if (mappings[action]) {
-        for (const key of mappings[action]) {
-          const input = this.inputs.get(key);
-          if (input) {
-            inputs.push(input);
-          }
+    // Update key states for hold detection
+    for (const [keyCode, keyState] of this.keyStates) {
+      if (keyState.state === INPUT_STATES.PRESSED) {
+        if (currentTime - keyState.pressTime >= this.inputSettings.holdTime) {
+          keyState.state = INPUT_STATES.HELD;
+          keyState.repeatTime = currentTime;
         }
       }
     }
 
-    return inputs;
+    // Update mouse states for hold detection
+    for (const [button, mouseState] of this.mouseStates) {
+      if (mouseState.state === INPUT_STATES.PRESSED) {
+        if (currentTime - mouseState.pressTime >= this.inputSettings.holdTime) {
+          mouseState.state = INPUT_STATES.HELD;
+        }
+      }
+    }
+
+    // Update touch states
+    for (const [touchId, touchState] of this.touchStates) {
+      if (touchState.state === INPUT_STATES.RELEASED) {
+        // Remove released touches after a short delay
+        if (currentTime - touchState.startTime > 100) {
+          this.touchStates.delete(touchId);
+        }
+      }
+    }
+
+    // Reset mouse and scroll deltas
+    this.mouseDelta.x = 0;
+    this.mouseDelta.y = 0;
+    this.scrollDelta.x = 0;
+    this.scrollDelta.y = 0;
   }
 
   /**
-   * Get input
+   * Check if input is pressed
    */
-  getInput(inputId) {
-    return this.inputs.get(inputId);
+  isInputPressed(actionId) {
+    const binding = this.inputBindings.get(actionId);
+    if (!binding || !binding.enabled) {
+      return false;
+    }
+
+    switch (binding.type) {
+      case INPUT_TYPES.KEYBOARD:
+        const keyState = this.keyStates.get(binding.key);
+        return keyState && keyState.state === INPUT_STATES.PRESSED;
+      case INPUT_TYPES.MOUSE:
+        const mouseState = this.mouseStates.get(binding.button);
+        return mouseState && mouseState.state === INPUT_STATES.PRESSED;
+      case INPUT_TYPES.GAMEPAD:
+        const gamepadState = this.gamepadStates.get(0); // Default to first gamepad
+        if (gamepadState && binding.gamepadButton !== null) {
+          const buttonState = gamepadState.buttons.get(binding.gamepadButton);
+          return buttonState && buttonState.state === INPUT_STATES.PRESSED;
+        }
+        break;
+    }
+
+    return false;
   }
 
   /**
-   * Get all inputs
+   * Check if input is held
    */
-  getAllInputs() {
-    return Array.from(this.inputs.values());
-  }
+  isInputHeld(actionId) {
+    const binding = this.inputBindings.get(actionId);
+    if (!binding || !binding.enabled) {
+      return false;
+    }
 
-  /**
-   * Get inputs by type
-   */
-  getInputsByType(type) {
-    return Array.from(this.inputs.values())
-      .filter(input => input.inputType === type);
-  }
+    switch (binding.type) {
+      case INPUT_TYPES.KEYBOARD:
+        const keyState = this.keyStates.get(binding.key);
+        return keyState && (keyState.state === INPUT_STATES.PRESSED || keyState.state === INPUT_STATES.HELD);
+      case INPUT_TYPES.MOUSE:
+        const mouseState = this.mouseStates.get(binding.button);
+        return mouseState && (mouseState.state === INPUT_STATES.PRESSED || mouseState.state === INPUT_STATES.HELD);
+      case INPUT_TYPES.GAMEPAD:
+        const gamepadState = this.gamepadStates.get(0); // Default to first gamepad
+        if (gamepadState && binding.gamepadButton !== null) {
+          const buttonState = gamepadState.buttons.get(binding.gamepadButton);
+          return buttonState && buttonState.pressed;
+        }
+        break;
+    }
 
-  /**
-   * Get inputs by state
-   */
-  getInputsByState(state) {
-    return Array.from(this.inputs.values())
-      .filter(input => input.state === state);
+    return false;
   }
 
   /**
    * Get input statistics
    */
   getInputStatistics() {
-    const inputs = this.getAllInputs();
-    const configs = Array.from(this.inputConfigs.values());
+    const keyStates = Array.from(this.keyStates.values());
+    const mouseStates = Array.from(this.mouseStates.values());
+    const touchStates = Array.from(this.touchStates.values());
+    const gamepadStates = Array.from(this.gamepadStates.values());
     
     const stats = {
-      totalInputs: inputs.length,
-      activeInputs: inputs.filter(i => i.state !== INPUT_STATES.IDLE).length,
-      totalConfigs: configs.length,
-      enabledConfigs: configs.filter(c => c.enabled).length,
-      byType: {},
-      byState: {},
-      totalInputsProcessed: this.inputHistory.length,
-      averageInputValue: 0,
-      mostUsedInput: null
+      totalBindings: this.inputBindings.size,
+      enabledBindings: Array.from(this.inputBindings.values()).filter(b => b.enabled).length,
+      activeKeys: keyStates.filter(s => s.state !== INPUT_STATES.IDLE).length,
+      activeMouseButtons: mouseStates.filter(s => s.state !== INPUT_STATES.IDLE).length,
+      activeTouches: touchStates.filter(s => s.state !== INPUT_STATES.IDLE).length,
+      connectedGamepads: gamepadStates.length,
+      inputHistorySize: this.inputHistory.length,
+      mousePosition: { ...this.mousePosition },
+      mouseSensitivity: this.inputSettings.mouseSensitivity,
+      touchSensitivity: this.inputSettings.touchSensitivity,
+      gamepadDeadzone: this.inputSettings.gamepadDeadzone,
+      enabled: this.inputSettings.enabled
     };
-
-    // Group by type
-    for (const input of inputs) {
-      const type = input.inputType;
-      if (!stats.byType[type]) {
-        stats.byType[type] = 0;
-      }
-      stats.byType[type]++;
-    }
-
-    // Group by state
-    for (const input of inputs) {
-      const state = input.state;
-      if (!stats.byState[state]) {
-        stats.byState[state] = 0;
-      }
-      stats.byState[state]++;
-    }
-
-    // Calculate average input value
-    if (inputs.length > 0) {
-      stats.averageInputValue = inputs.reduce((sum, i) => sum + Math.abs(i.value), 0) / inputs.length;
-    }
-
-    // Find most used input
-    const inputUsage = {};
-    for (const input of this.inputHistory) {
-      inputUsage[input.inputId] = (inputUsage[input.inputId] || 0) + 1;
-    }
-
-    const mostUsed = Object.entries(inputUsage).reduce((a, b) => inputUsage[a[0]] > inputUsage[b[0]] ? a : b, [null, 0]);
-    stats.mostUsedInput = mostUsed[0];
 
     return stats;
   }
@@ -597,53 +623,22 @@ class InputSystem {
    */
   clearInputHistory() {
     this.inputHistory = [];
+    eventManager.emit('input.history_cleared');
     logger.info('Input history cleared');
   }
 
   /**
-   * Remove input
+   * Reset all input states
    */
-  removeInput(inputId) {
-    const input = this.inputs.get(inputId);
-    if (input) {
-      this.inputs.delete(inputId);
-      
-      // Emit input removed event
-      eventManager.emit('input.removed', {
-        inputId,
-        inputType: input.inputType
-      });
-
-      logger.info('Input removed', { inputId, inputType: input.inputType });
-    }
-  }
-
-  /**
-   * Reset input
-   */
-  resetInput(inputId) {
-    const input = this.inputs.get(inputId);
-    if (input) {
-      input.state = INPUT_STATES.IDLE;
-      input.value = 0;
-      input.rawValue = 0;
-      input.normalizedValue = 0;
-      input.repeatCount = 0;
-      input.lastUpdate = Date.now();
-
-      logger.info('Input reset', { inputId, inputType: input.inputType });
-    }
-  }
-
-  /**
-   * Reset all inputs
-   */
-  resetAllInputs() {
-    for (const input of this.inputs.values()) {
-      this.resetInput(input.inputId);
-    }
-
-    logger.info('All inputs reset');
+  resetInputStates() {
+    this.keyStates.clear();
+    this.mouseStates.clear();
+    this.touchStates.clear();
+    this.gamepadStates.clear();
+    this.mouseDelta = { x: 0, y: 0 };
+    this.scrollDelta = { x: 0, y: 0 };
+    eventManager.emit('input.states_reset');
+    logger.info('Input states reset');
   }
 }
 
@@ -657,5 +652,5 @@ module.exports = {
   inputSystem,
   INPUT_TYPES,
   INPUT_STATES,
-  INPUT_ACTIONS
+  MOUSE_BUTTONS
 };
