@@ -1,41 +1,27 @@
 // Audio system for the Noodles RPG game
 
 const { logger } = require('../utils/logger');
-const { eventManager, EVENT_TYPES } = require('../utils/events');
+const { eventManager } = require('../utils/events');
 
 /**
  * Audio types
  */
 const AUDIO_TYPES = {
-  SOUND_EFFECT: 'sound_effect',
-  MUSIC: 'music',
-  VOICE: 'voice',
-  AMBIENT: 'ambient',
-  UI: 'ui',
-  NOTIFICATION: 'notification'
-};
-
-/**
- * Audio status
- */
-const AUDIO_STATUS = {
-  STOPPED: 'stopped',
-  PLAYING: 'playing',
-  PAUSED: 'paused',
-  LOADING: 'loading',
-  ERROR: 'error'
-};
-
-/**
- * Audio channels
- */
-const AUDIO_CHANNELS = {
-  MASTER: 'master',
   MUSIC: 'music',
   SFX: 'sfx',
   VOICE: 'voice',
-  AMBIENT: 'ambient',
-  UI: 'ui'
+  AMBIENT: 'ambient'
+};
+
+/**
+ * Audio states
+ */
+const AUDIO_STATES = {
+  PLAYING: 'playing',
+  PAUSED: 'paused',
+  STOPPED: 'stopped',
+  LOADING: 'loading',
+  ERROR: 'error'
 };
 
 /**
@@ -43,672 +29,544 @@ const AUDIO_CHANNELS = {
  */
 class AudioSystem {
   constructor() {
-    this.sounds = new Map();
-    this.music = new Map();
-    this.audioConfigs = new Map();
-    this.audioChannels = new Map();
-    this.audioQueue = [];
-    this.audioStats = {
-      soundsPlayed: 0,
-      musicPlayed: 0,
-      totalPlayTime: 0,
-      averageVolume: 0.5
+    this.audioSources = new Map();
+    this.audioGroups = new Map();
+    this.audioSettings = {
+      masterVolume: 1.0,
+      musicVolume: 0.7,
+      sfxVolume: 0.8,
+      voiceVolume: 0.9,
+      ambientVolume: 0.5,
+      muted: false,
+      fadeTime: 1000,
+      crossfadeTime: 2000
     };
-    this.initializeDefaultConfigs();
+    this.currentMusic = null;
+    this.initializeAudioGroups();
+    logger.info('Audio system initialized');
   }
 
   /**
-   * Initialize default audio configurations
+   * Initialize default audio groups
    */
-  initializeDefaultConfigs() {
-    // Sound effect configuration
-    this.addAudioConfig('sound_effect', {
-      name: 'Sound Effects',
-      description: 'Configuration for sound effects',
-      type: AUDIO_TYPES.SOUND_EFFECT,
-      enabled: true,
-      volume: 0.8,
-      channel: AUDIO_CHANNELS.SFX,
-      loop: false,
-      fadeIn: 0,
-      fadeOut: 0,
-      maxInstances: 10,
-      priority: 1
-    });
-
-    // Music configuration
-    this.addAudioConfig('music', {
+  initializeAudioGroups() {
+    this.createAudioGroup('music', {
       name: 'Music',
-      description: 'Configuration for background music',
       type: AUDIO_TYPES.MUSIC,
-      enabled: true,
-      volume: 0.6,
-      channel: AUDIO_CHANNELS.MUSIC,
-      loop: true,
-      fadeIn: 2000,
-      fadeOut: 2000,
-      maxInstances: 1,
-      priority: 2
+      volume: this.audioSettings.musicVolume,
+      maxSources: 2,
+      exclusive: true
     });
 
-    // Voice configuration
-    this.addAudioConfig('voice', {
+    this.createAudioGroup('sfx', {
+      name: 'Sound Effects',
+      type: AUDIO_TYPES.SFX,
+      volume: this.audioSettings.sfxVolume,
+      maxSources: 10,
+      exclusive: false
+    });
+
+    this.createAudioGroup('voice', {
       name: 'Voice',
-      description: 'Configuration for voice audio',
       type: AUDIO_TYPES.VOICE,
-      enabled: true,
-      volume: 0.9,
-      channel: AUDIO_CHANNELS.VOICE,
-      loop: false,
-      fadeIn: 0,
-      fadeOut: 0,
-      maxInstances: 5,
-      priority: 3
+      volume: this.audioSettings.voiceVolume,
+      maxSources: 1,
+      exclusive: true
     });
 
-    // Ambient configuration
-    this.addAudioConfig('ambient', {
+    this.createAudioGroup('ambient', {
       name: 'Ambient',
-      description: 'Configuration for ambient sounds',
       type: AUDIO_TYPES.AMBIENT,
-      enabled: true,
-      volume: 0.4,
-      channel: AUDIO_CHANNELS.AMBIENT,
-      loop: true,
-      fadeIn: 3000,
-      fadeOut: 3000,
-      maxInstances: 3,
-      priority: 1
+      volume: this.audioSettings.ambientVolume,
+      maxSources: 3,
+      exclusive: false
     });
 
-    // UI configuration
-    this.addAudioConfig('ui', {
-      name: 'UI Sounds',
-      description: 'Configuration for UI sounds',
-      type: AUDIO_TYPES.UI,
-      enabled: true,
-      volume: 0.7,
-      channel: AUDIO_CHANNELS.UI,
-      loop: false,
-      fadeIn: 0,
-      fadeOut: 0,
-      maxInstances: 20,
-      priority: 1
-    });
-
-    // Initialize audio channels
-    this.initializeAudioChannels();
-
-    logger.info('Audio system initialized with default configurations');
+    logger.info('Audio groups initialized');
   }
 
   /**
-   * Initialize audio channels
+   * Create audio group
    */
-  initializeAudioChannels() {
-    const channels = [
-      { id: AUDIO_CHANNELS.MASTER, volume: 1.0, muted: false },
-      { id: AUDIO_CHANNELS.MUSIC, volume: 0.8, muted: false },
-      { id: AUDIO_CHANNELS.SFX, volume: 0.9, muted: false },
-      { id: AUDIO_CHANNELS.VOICE, volume: 1.0, muted: false },
-      { id: AUDIO_CHANNELS.AMBIENT, volume: 0.6, muted: false },
-      { id: AUDIO_CHANNELS.UI, volume: 0.8, muted: false }
-    ];
-
-    for (const channel of channels) {
-      this.audioChannels.set(channel.id, {
-        ...channel,
-        createdAt: Date.now()
-      });
-    }
-  }
-
-  /**
-   * Add audio configuration
-   */
-  addAudioConfig(configId, configData) {
-    const config = {
-      configId,
-      name: configData.name,
-      description: configData.description,
-      type: configData.type,
-      enabled: configData.enabled !== false,
-      volume: configData.volume || 1.0,
-      channel: configData.channel || AUDIO_CHANNELS.MASTER,
-      loop: configData.loop || false,
-      fadeIn: configData.fadeIn || 0,
-      fadeOut: configData.fadeOut || 0,
-      maxInstances: configData.maxInstances || 1,
-      priority: configData.priority || 1,
+  createAudioGroup(groupId, options = {}) {
+    const group = {
+      groupId,
+      name: options.name || `Audio Group ${groupId}`,
+      type: options.type || AUDIO_TYPES.SFX,
+      volume: options.volume || 1.0,
+      maxSources: options.maxSources || 5,
+      exclusive: options.exclusive || false,
+      sources: [],
+      muted: false,
+      enabled: options.enabled !== false,
       createdAt: Date.now()
     };
 
-    this.audioConfigs.set(configId, config);
-    logger.info('Audio configuration added', { configId, name: config.name });
+    this.audioGroups.set(groupId, group);
+    eventManager.emit('audio.group_created', { groupId, name: group.name });
+    logger.info('Audio group created', { groupId, name: group.name });
+    return group;
   }
 
   /**
-   * Load audio
+   * Create audio source
    */
-  async loadAudio(audioId, audioPath, configId, options = {}) {
-    const config = this.audioConfigs.get(configId);
-    if (!config) {
-      throw new Error('Audio configuration not found');
-    }
-
-    if (!config.enabled) {
-      throw new Error('Audio configuration is disabled');
-    }
-
-    const audio = {
-      audioId,
-      audioPath,
-      configId,
-      type: config.type,
-      status: AUDIO_STATUS.LOADING,
-      volume: options.volume || config.volume,
-      channel: options.channel || config.channel,
-      loop: options.loop || config.loop,
-      fadeIn: options.fadeIn || config.fadeIn,
-      fadeOut: options.fadeOut || config.fadeOut,
-      maxInstances: options.maxInstances || config.maxInstances,
-      priority: options.priority || config.priority,
-      duration: 0,
-      data: null,
-      metadata: {},
+  createAudioSource(sourceId, options = {}) {
+    const source = {
+      sourceId,
+      name: options.name || `Audio Source ${sourceId}`,
+      type: options.type || AUDIO_TYPES.SFX,
+      url: options.url || null,
+      group: options.group || 'sfx',
+      volume: options.volume || 1.0,
+      pitch: options.pitch || 1.0,
+      loop: options.loop || false,
+      autoPlay: options.autoPlay || false,
+      preload: options.preload !== false,
+      fadeIn: options.fadeIn || 0,
+      fadeOut: options.fadeOut || 0,
+      delay: options.delay || 0,
+      offset: options.offset || 0,
+      duration: options.duration || null,
+      position: options.position || { x: 0, y: 0, z: 0 },
+      maxDistance: options.maxDistance || 100,
+      rolloffFactor: options.rolloffFactor || 1,
+      state: AUDIO_STATES.STOPPED,
+      currentTime: 0,
+      totalTime: 0,
+      enabled: options.enabled !== false,
+      metadata: options.metadata || {},
       createdAt: Date.now(),
-      lastPlayed: null,
-      playCount: 0
+      lastUpdate: Date.now()
     };
 
-    this.sounds.set(audioId, audio);
+    this.audioSources.set(sourceId, source);
 
-    // Emit audio loading event
-    eventManager.emit('audio.loading', {
-      audioId,
-      audioPath,
-      type: config.type
-    });
-
-    logger.info('Audio loading started', {
-      audioId,
-      audioPath,
-      type: config.type
-    });
-
-    try {
-      // Load audio data
-      audio.data = await this.loadAudioData(audioPath, config.type);
-      audio.duration = this.calculateAudioDuration(audio.data);
-      audio.status = AUDIO_STATUS.STOPPED;
-
-      // Emit audio loaded event
-      eventManager.emit('audio.loaded', {
-        audioId,
-        audioPath,
-        type: config.type,
-        duration: audio.duration
-      });
-
-      logger.info('Audio loaded', {
-        audioId,
-        audioPath,
-        type: config.type,
-        duration: audio.duration
-      });
-
-    } catch (error) {
-      audio.status = AUDIO_STATUS.ERROR;
-      audio.error = error.message;
-
-      // Emit audio failed event
-      eventManager.emit('audio.failed', {
-        audioId,
-        audioPath,
-        type: config.type,
-        error: error.message
-      });
-
-      logger.error('Audio loading failed', {
-        audioId,
-        audioPath,
-        type: config.type,
-        error: error.message
-      });
+    // Add to group
+    const group = this.audioGroups.get(source.group);
+    if (group) {
+      group.sources.push(sourceId);
     }
 
-    return audio;
+    eventManager.emit('audio.source_created', { sourceId, name: source.name, type: source.type });
+    logger.info('Audio source created', { sourceId, name: source.name, type: source.type });
+    return source;
   }
 
   /**
-   * Load audio data
+   * Play audio source
    */
-  async loadAudioData(audioPath, type) {
-    // Simulate audio loading
-    await new Promise(resolve => setTimeout(resolve, 1000));
-
-    return {
-      path: audioPath,
-      type: type,
-      size: Math.floor(Math.random() * 1000000) + 100000, // 100KB to 1MB
-      format: this.detectAudioFormat(audioPath),
-      sampleRate: 44100,
-      channels: 2,
-      bitDepth: 16
-    };
-  }
-
-  /**
-   * Detect audio format
-   */
-  detectAudioFormat(audioPath) {
-    const extension = audioPath.split('.').pop().toLowerCase();
-    const formatMap = {
-      'mp3': 'mp3',
-      'wav': 'wav',
-      'ogg': 'ogg',
-      'm4a': 'm4a',
-      'aac': 'aac'
-    };
-    return formatMap[extension] || 'unknown';
-  }
-
-  /**
-   * Calculate audio duration
-   */
-  calculateAudioDuration(audioData) {
-    // Simulate duration calculation
-    return Math.floor(Math.random() * 300) + 10; // 10-310 seconds
-  }
-
-  /**
-   * Play audio
-   */
-  async playAudio(audioId, options = {}) {
-    const audio = this.sounds.get(audioId);
-    if (!audio) {
-      throw new Error('Audio not found');
+  playAudioSource(sourceId, options = {}) {
+    const source = this.audioSources.get(sourceId);
+    if (!source) {
+      throw new Error('Audio source not found');
     }
 
-    if (audio.status === AUDIO_STATUS.ERROR) {
-      throw new Error('Audio failed to load');
-    }
-
-    // Check if audio can be played
-    if (!this.canPlayAudio(audio)) {
-      logger.warn('Audio cannot be played', { audioId, reason: 'max instances reached' });
+    if (!source.enabled) {
+      logger.warn('Audio source is disabled', { sourceId });
       return;
     }
 
-    // Create audio instance
-    const audioInstance = {
-      instanceId: this.generateAudioInstanceId(),
-      audioId,
-      status: AUDIO_STATUS.PLAYING,
-      volume: options.volume || audio.volume,
-      channel: options.channel || audio.channel,
-      loop: options.loop || audio.loop,
-      fadeIn: options.fadeIn || audio.fadeIn,
-      fadeOut: options.fadeOut || audio.fadeOut,
-      startTime: Date.now(),
-      currentTime: 0,
-      duration: audio.duration,
-      paused: false
-    };
+    // Update source state
+    source.state = AUDIO_STATES.PLAYING;
+    source.currentTime = options.offset || source.offset || 0;
+    source.volume = options.volume !== undefined ? options.volume : source.volume;
+    source.loop = options.loop !== undefined ? options.loop : source.loop;
+    source.fadeIn = options.fadeIn !== undefined ? options.fadeIn : source.fadeIn;
+    source.lastUpdate = Date.now();
 
-    // Apply channel volume
-    const channel = this.audioChannels.get(audioInstance.channel);
-    if (channel) {
-      audioInstance.volume *= channel.volume;
+    // Handle exclusive groups
+    const group = this.audioGroups.get(source.group);
+    if (group && group.exclusive) {
+      this.stopGroupSources(source.group, sourceId);
     }
 
-    // Apply master volume
-    const masterChannel = this.audioChannels.get(AUDIO_CHANNELS.MASTER);
-    if (masterChannel) {
-      audioInstance.volume *= masterChannel.volume;
-    }
-
-    // Start playing
-    await this.startAudioPlayback(audioInstance);
-
-    // Update audio stats
-    audio.playCount++;
-    audio.lastPlayed = Date.now();
-    this.audioStats.soundsPlayed++;
-
-    // Emit audio playing event
-    eventManager.emit('audio.playing', {
-      audioId,
-      instanceId: audioInstance.instanceId,
-      type: audio.type
+    eventManager.emit('audio.source_played', { 
+      sourceId, 
+      name: source.name, 
+      type: source.type,
+      volume: source.volume,
+      loop: source.loop
     });
 
-    logger.info('Audio playing', {
-      audioId,
-      instanceId: audioInstance.instanceId,
-      type: audio.type
+    logger.info('Audio source played', { 
+      sourceId, 
+      name: source.name, 
+      type: source.type 
+    });
+  }
+
+  /**
+   * Pause audio source
+   */
+  pauseAudioSource(sourceId) {
+    const source = this.audioSources.get(sourceId);
+    if (!source) {
+      throw new Error('Audio source not found');
+    }
+
+    if (source.state === AUDIO_STATES.PLAYING) {
+      source.state = AUDIO_STATES.PAUSED;
+      source.lastUpdate = Date.now();
+
+      eventManager.emit('audio.source_paused', { sourceId, name: source.name });
+      logger.info('Audio source paused', { sourceId, name: source.name });
+    }
+  }
+
+  /**
+   * Stop audio source
+   */
+  stopAudioSource(sourceId, options = {}) {
+    const source = this.audioSources.get(sourceId);
+    if (!source) {
+      throw new Error('Audio source not found');
+    }
+
+    source.state = AUDIO_STATES.STOPPED;
+    source.currentTime = 0;
+    source.fadeOut = options.fadeOut !== undefined ? options.fadeOut : source.fadeOut;
+    source.lastUpdate = Date.now();
+
+    eventManager.emit('audio.source_stopped', { sourceId, name: source.name });
+    logger.info('Audio source stopped', { sourceId, name: source.name });
+  }
+
+  /**
+   * Set audio source volume
+   */
+  setAudioSourceVolume(sourceId, volume, fadeTime = 0) {
+    const source = this.audioSources.get(sourceId);
+    if (!source) {
+      throw new Error('Audio source not found');
+    }
+
+    source.volume = Math.max(0, Math.min(1, volume));
+    source.lastUpdate = Date.now();
+
+    eventManager.emit('audio.source_volume_changed', { 
+      sourceId, 
+      name: source.name, 
+      volume: source.volume,
+      fadeTime
     });
 
-    return audioInstance;
+    logger.debug('Audio source volume changed', { 
+      sourceId, 
+      name: source.name, 
+      volume: source.volume 
+    });
   }
 
   /**
-   * Check if audio can be played
+   * Set audio source pitch
    */
-  canPlayAudio(audio) {
-    const config = this.audioConfigs.get(audio.configId);
-    if (!config) return false;
-
-    // Check if audio is enabled
-    if (!config.enabled) return false;
-
-    // Check max instances
-    const currentInstances = this.getAudioInstances(audio.audioId);
-    if (currentInstances.length >= config.maxInstances) {
-      return false;
+  setAudioSourcePitch(sourceId, pitch) {
+    const source = this.audioSources.get(sourceId);
+    if (!source) {
+      throw new Error('Audio source not found');
     }
 
-    return true;
+    source.pitch = Math.max(0.1, Math.min(3.0, pitch));
+    source.lastUpdate = Date.now();
+
+    eventManager.emit('audio.source_pitch_changed', { 
+      sourceId, 
+      name: source.name, 
+      pitch: source.pitch
+    });
+
+    logger.debug('Audio source pitch changed', { 
+      sourceId, 
+      name: source.name, 
+      pitch: source.pitch 
+    });
   }
 
   /**
-   * Get audio instances
+   * Set audio source position
    */
-  getAudioInstances(audioId) {
-    // Simulate getting audio instances
-    return [];
-  }
-
-  /**
-   * Start audio playback
-   */
-  async startAudioPlayback(audioInstance) {
-    // Simulate audio playback
-    await new Promise(resolve => setTimeout(resolve, 100));
-
-    // Apply fade in if specified
-    if (audioInstance.fadeIn > 0) {
-      await this.fadeInAudio(audioInstance);
+  setAudioSourcePosition(sourceId, position) {
+    const source = this.audioSources.get(sourceId);
+    if (!source) {
+      throw new Error('Audio source not found');
     }
 
-    // Start playback loop
-    this.startPlaybackLoop(audioInstance);
+    source.position = { ...position };
+    source.lastUpdate = Date.now();
+
+    eventManager.emit('audio.source_position_changed', { 
+      sourceId, 
+      name: source.name, 
+      position: source.position
+    });
+
+    logger.debug('Audio source position changed', { 
+      sourceId, 
+      name: source.name, 
+      position: source.position 
+    });
   }
 
   /**
-   * Fade in audio
+   * Play music
    */
-  async fadeInAudio(audioInstance) {
-    const steps = 10;
-    const stepDuration = audioInstance.fadeIn / steps;
-    const volumeStep = audioInstance.volume / steps;
-
-    for (let i = 0; i < steps; i++) {
-      audioInstance.volume = volumeStep * (i + 1);
-      await new Promise(resolve => setTimeout(resolve, stepDuration));
+  playMusic(sourceId, options = {}) {
+    const source = this.audioSources.get(sourceId);
+    if (!source) {
+      throw new Error('Audio source not found');
     }
+
+    // Stop current music if crossfade is not enabled
+    if (this.currentMusic && !options.crossfade) {
+      this.stopAudioSource(this.currentMusic, { fadeOut: this.audioSettings.fadeTime });
+    }
+
+    // Play new music
+    this.playAudioSource(sourceId, { 
+      ...options, 
+      loop: options.loop !== false,
+      fadeIn: options.fadeIn || this.audioSettings.fadeTime
+    });
+
+    this.currentMusic = sourceId;
+    eventManager.emit('audio.music_changed', { sourceId, name: source.name });
+    logger.info('Music changed', { sourceId, name: source.name });
   }
 
   /**
-   * Start playback loop
+   * Stop group sources
    */
-  startPlaybackLoop(audioInstance) {
-    const updateInterval = setInterval(() => {
-      if (audioInstance.status !== AUDIO_STATUS.PLAYING) {
-        clearInterval(updateInterval);
-        return;
-      }
+  stopGroupSources(groupId, excludeSourceId = null) {
+    const group = this.audioGroups.get(groupId);
+    if (!group) {
+      return;
+    }
 
-      audioInstance.currentTime += 100; // 100ms
-
-      if (audioInstance.currentTime >= audioInstance.duration) {
-        if (audioInstance.loop) {
-          audioInstance.currentTime = 0;
-        } else {
-          this.stopAudioInstance(audioInstance);
-          clearInterval(updateInterval);
+    for (const sourceId of group.sources) {
+      if (sourceId !== excludeSourceId) {
+        const source = this.audioSources.get(sourceId);
+        if (source && source.state === AUDIO_STATES.PLAYING) {
+          this.stopAudioSource(sourceId);
         }
       }
-    }, 100);
+    }
   }
 
   /**
-   * Stop audio instance
+   * Set group volume
    */
-  async stopAudioInstance(audioInstance) {
-    audioInstance.status = AUDIO_STATUS.STOPPED;
-
-    // Apply fade out if specified
-    if (audioInstance.fadeOut > 0) {
-      await this.fadeOutAudio(audioInstance);
+  setGroupVolume(groupId, volume, fadeTime = 0) {
+    const group = this.audioGroups.get(groupId);
+    if (!group) {
+      throw new Error('Audio group not found');
     }
 
-    // Emit audio stopped event
-    eventManager.emit('audio.stopped', {
-      audioId: audioInstance.audioId,
-      instanceId: audioInstance.instanceId
+    group.volume = Math.max(0, Math.min(1, volume));
+
+    // Update settings
+    switch (groupId) {
+      case 'music':
+        this.audioSettings.musicVolume = group.volume;
+        break;
+      case 'sfx':
+        this.audioSettings.sfxVolume = group.volume;
+        break;
+      case 'voice':
+        this.audioSettings.voiceVolume = group.volume;
+        break;
+      case 'ambient':
+        this.audioSettings.ambientVolume = group.volume;
+        break;
+    }
+
+    eventManager.emit('audio.group_volume_changed', { 
+      groupId, 
+      name: group.name, 
+      volume: group.volume,
+      fadeTime
     });
 
-    logger.info('Audio stopped', {
-      audioId: audioInstance.audioId,
-      instanceId: audioInstance.instanceId
+    logger.info('Audio group volume changed', { 
+      groupId, 
+      name: group.name, 
+      volume: group.volume 
     });
   }
 
   /**
-   * Fade out audio
+   * Set master volume
    */
-  async fadeOutAudio(audioInstance) {
-    const steps = 10;
-    const stepDuration = audioInstance.fadeOut / steps;
-    const volumeStep = audioInstance.volume / steps;
+  setMasterVolume(volume, fadeTime = 0) {
+    this.audioSettings.masterVolume = Math.max(0, Math.min(1, volume));
 
-    for (let i = steps; i > 0; i--) {
-      audioInstance.volume = volumeStep * i;
-      await new Promise(resolve => setTimeout(resolve, stepDuration));
+    eventManager.emit('audio.master_volume_changed', { 
+      volume: this.audioSettings.masterVolume,
+      fadeTime
+    });
+
+    logger.info('Master volume changed', { volume: this.audioSettings.masterVolume });
+  }
+
+  /**
+   * Mute/unmute audio
+   */
+  setMuted(muted) {
+    this.audioSettings.muted = muted;
+
+    eventManager.emit('audio.muted_changed', { muted });
+    logger.info('Audio muted changed', { muted });
+  }
+
+  /**
+   * Mute/unmute group
+   */
+  setGroupMuted(groupId, muted) {
+    const group = this.audioGroups.get(groupId);
+    if (!group) {
+      throw new Error('Audio group not found');
     }
+
+    group.muted = muted;
+
+    eventManager.emit('audio.group_muted_changed', { 
+      groupId, 
+      name: group.name, 
+      muted 
+    });
+
+    logger.info('Audio group muted changed', { 
+      groupId, 
+      name: group.name, 
+      muted 
+    });
   }
 
   /**
-   * Pause audio
+   * Get audio source
    */
-  pauseAudio(audioId) {
-    const audio = this.sounds.get(audioId);
-    if (audio) {
-      audio.status = AUDIO_STATUS.PAUSED;
-      
-      // Emit audio paused event
-      eventManager.emit('audio.paused', {
-        audioId,
-        type: audio.type
-      });
-
-      logger.info('Audio paused', { audioId, type: audio.type });
-    }
+  getAudioSource(sourceId) {
+    return this.audioSources.get(sourceId);
   }
 
   /**
-   * Resume audio
+   * Get all audio sources
    */
-  resumeAudio(audioId) {
-    const audio = this.sounds.get(audioId);
-    if (audio && audio.status === AUDIO_STATUS.PAUSED) {
-      audio.status = AUDIO_STATUS.PLAYING;
-      
-      // Emit audio resumed event
-      eventManager.emit('audio.resumed', {
-        audioId,
-        type: audio.type
-      });
-
-      logger.info('Audio resumed', { audioId, type: audio.type });
-    }
+  getAllAudioSources() {
+    return Array.from(this.audioSources.values());
   }
 
   /**
-   * Stop audio
+   * Get audio sources by type
    */
-  stopAudio(audioId) {
-    const audio = this.sounds.get(audioId);
-    if (audio) {
-      audio.status = AUDIO_STATUS.STOPPED;
-      
-      // Emit audio stopped event
-      eventManager.emit('audio.stopped', {
-        audioId,
-        type: audio.type
-      });
-
-      logger.info('Audio stopped', { audioId, type: audio.type });
-    }
+  getAudioSourcesByType(type) {
+    return Array.from(this.audioSources.values())
+      .filter(source => source.type === type);
   }
 
   /**
-   * Set audio volume
+   * Get audio sources by state
    */
-  setAudioVolume(audioId, volume) {
-    const audio = this.sounds.get(audioId);
-    if (audio) {
-      audio.volume = Math.max(0, Math.min(1, volume));
-      
-      logger.debug('Audio volume set', { audioId, volume });
-    }
-  }
-
-  /**
-   * Set channel volume
-   */
-  setChannelVolume(channelId, volume) {
-    const channel = this.audioChannels.get(channelId);
-    if (channel) {
-      channel.volume = Math.max(0, Math.min(1, volume));
-      
-      logger.info('Channel volume set', { channelId, volume });
-    }
-  }
-
-  /**
-   * Mute channel
-   */
-  muteChannel(channelId, muted = true) {
-    const channel = this.audioChannels.get(channelId);
-    if (channel) {
-      channel.muted = muted;
-      
-      logger.info('Channel muted', { channelId, muted });
-    }
-  }
-
-  /**
-   * Get audio
-   */
-  getAudio(audioId) {
-    return this.sounds.get(audioId);
-  }
-
-  /**
-   * Get all audio
-   */
-  getAllAudio() {
-    return Array.from(this.sounds.values());
-  }
-
-  /**
-   * Get audio by type
-   */
-  getAudioByType(type) {
-    return Array.from(this.sounds.values())
-      .filter(audio => audio.type === type);
+  getAudioSourcesByState(state) {
+    return Array.from(this.audioSources.values())
+      .filter(source => source.state === state);
   }
 
   /**
    * Get audio statistics
    */
   getAudioStatistics() {
-    const audio = this.getAllAudio();
-    const configs = Array.from(this.audioConfigs.values());
+    const sources = this.getAllAudioSources();
+    const groups = Array.from(this.audioGroups.values());
     
     const stats = {
-      totalAudio: audio.length,
-      loadedAudio: audio.filter(a => a.status === AUDIO_STATUS.STOPPED).length,
-      loadingAudio: audio.filter(a => a.status === AUDIO_STATUS.LOADING).length,
-      errorAudio: audio.filter(a => a.status === AUDIO_STATUS.ERROR).length,
-      totalConfigs: configs.length,
-      enabledConfigs: configs.filter(c => c.enabled).length,
+      totalSources: sources.length,
+      totalGroups: groups.length,
+      playingSources: sources.filter(s => s.state === AUDIO_STATES.PLAYING).length,
+      pausedSources: sources.filter(s => s.state === AUDIO_STATES.PAUSED).length,
+      stoppedSources: sources.filter(s => s.state === AUDIO_STATES.STOPPED).length,
+      loadingSources: sources.filter(s => s.state === AUDIO_STATES.LOADING).length,
+      errorSources: sources.filter(s => s.state === AUDIO_STATES.ERROR).length,
       byType: {},
-      byStatus: {},
-      soundsPlayed: this.audioStats.soundsPlayed,
-      musicPlayed: this.audioStats.musicPlayed,
-      totalPlayTime: this.audioStats.totalPlayTime,
-      averageVolume: this.audioStats.averageVolume
+      byGroup: {},
+      masterVolume: this.audioSettings.masterVolume,
+      muted: this.audioSettings.muted
     };
 
     // Group by type
-    for (const audioItem of audio) {
-      const type = audioItem.type;
+    for (const source of sources) {
+      const type = source.type;
       if (!stats.byType[type]) {
         stats.byType[type] = 0;
       }
       stats.byType[type]++;
     }
 
-    // Group by status
-    for (const audioItem of audio) {
-      const status = audioItem.status;
-      if (!stats.byStatus[status]) {
-        stats.byStatus[status] = 0;
+    // Group by group
+    for (const source of sources) {
+      const group = source.group;
+      if (!stats.byGroup[group]) {
+        stats.byGroup[group] = 0;
       }
-      stats.byStatus[status]++;
+      stats.byGroup[group]++;
     }
 
     return stats;
   }
 
   /**
-   * Generate audio instance ID
+   * Remove audio source
    */
-  generateAudioInstanceId() {
-    return `audio_instance_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-  }
+  removeAudioSource(sourceId) {
+    const source = this.audioSources.get(sourceId);
+    if (source) {
+      // Stop if playing
+      if (source.state === AUDIO_STATES.PLAYING) {
+        this.stopAudioSource(sourceId);
+      }
 
-  /**
-   * Remove audio
-   */
-  removeAudio(audioId) {
-    const audio = this.sounds.get(audioId);
-    if (audio) {
-      this.sounds.delete(audioId);
+      // Remove from group
+      const group = this.audioGroups.get(source.group);
+      if (group) {
+        const index = group.sources.indexOf(sourceId);
+        if (index !== -1) {
+          group.sources.splice(index, 1);
+        }
+      }
+
+      // Clear current music if this is it
+      if (this.currentMusic === sourceId) {
+        this.currentMusic = null;
+      }
+
+      this.audioSources.delete(sourceId);
       
-      // Emit audio removed event
-      eventManager.emit('audio.removed', {
-        audioId,
-        type: audio.type
-      });
-
-      logger.info('Audio removed', { audioId, type: audio.type });
+      eventManager.emit('audio.source_removed', { sourceId, name: source.name });
+      logger.info('Audio source removed', { sourceId, name: source.name });
     }
   }
 
   /**
-   * Clear audio queue
+   * Clear all audio sources
    */
-  clearAudioQueue() {
-    this.audioQueue = [];
-    logger.info('Audio queue cleared');
-  }
+  clearAllAudioSources() {
+    // Stop all playing sources
+    for (const source of this.audioSources.values()) {
+      if (source.state === AUDIO_STATES.PLAYING) {
+        this.stopAudioSource(source.sourceId);
+      }
+    }
 
-  /**
-   * Reset audio stats
-   */
-  resetAudioStats() {
-    this.audioStats = {
-      soundsPlayed: 0,
-      musicPlayed: 0,
-      totalPlayTime: 0,
-      averageVolume: 0.5
-    };
+    this.audioSources.clear();
+    this.currentMusic = null;
 
-    logger.info('Audio stats reset');
+    // Clear group sources
+    for (const group of this.audioGroups.values()) {
+      group.sources = [];
+    }
+
+    eventManager.emit('audio.all_sources_cleared');
+    logger.info('All audio sources cleared');
   }
 }
 
@@ -721,6 +579,5 @@ module.exports = {
   AudioSystem,
   audioSystem,
   AUDIO_TYPES,
-  AUDIO_STATUS,
-  AUDIO_CHANNELS
+  AUDIO_STATES
 };
