@@ -1,7 +1,7 @@
 // Scene system for the Noodles RPG game
 
 const { logger } = require('../utils/logger');
-const { eventManager, EVENT_TYPES } = require('../utils/events');
+const { eventManager } = require('../utils/events');
 
 /**
  * Scene types
@@ -9,14 +9,12 @@ const { eventManager, EVENT_TYPES } = require('../utils/events');
 const SCENE_TYPES = {
   MENU: 'menu',
   GAME: 'game',
-  BATTLE: 'battle',
-  INVENTORY: 'inventory',
-  SHOP: 'shop',
-  DUNGEON: 'dungeon',
-  CUTSCENE: 'cutscene',
   LOADING: 'loading',
-  PAUSE: 'pause',
-  SETTINGS: 'settings'
+  CUTSCENE: 'cutscene',
+  INVENTORY: 'inventory',
+  BATTLE: 'battle',
+  SHOP: 'shop',
+  DIALOGUE: 'dialogue'
 };
 
 /**
@@ -24,22 +22,25 @@ const SCENE_TYPES = {
  */
 const SCENE_STATES = {
   LOADING: 'loading',
+  LOADED: 'loaded',
   ACTIVE: 'active',
   PAUSED: 'paused',
   TRANSITIONING: 'transitioning',
-  DESTROYED: 'destroyed'
+  UNLOADING: 'unloading',
+  UNLOADED: 'unloaded'
 };
 
 /**
  * Transition types
  */
 const TRANSITION_TYPES = {
+  NONE: 'none',
   FADE: 'fade',
   SLIDE: 'slide',
-  ZOOM: 'zoom',
+  SCALE: 'scale',
+  ROTATE: 'rotate',
   WIPE: 'wipe',
-  CUT: 'cut',
-  CROSSFADE: 'crossfade'
+  DISSOLVE: 'dissolve'
 };
 
 /**
@@ -50,184 +51,112 @@ class SceneSystem {
     this.scenes = new Map();
     this.sceneStack = [];
     this.currentScene = null;
-    this.sceneConfigs = new Map();
-    this.transitions = new Map();
-    this.sceneHistory = [];
-    this.initializeDefaultConfigs();
-  }
-
-  /**
-   * Initialize default scene configurations
-   */
-  initializeDefaultConfigs() {
-    // Menu scene configuration
-    this.addSceneConfig('menu', {
-      name: 'Main Menu',
-      description: 'Main menu scene',
-      type: SCENE_TYPES.MENU,
-      enabled: true,
-      persistent: false,
-      preload: true,
-      background: 'menu_bg.jpg',
-      music: 'menu_music.mp3',
-      ui: ['main_menu_ui'],
-      scripts: ['menu_controller.js']
-    });
-
-    // Game scene configuration
-    this.addSceneConfig('game', {
-      name: 'Game World',
-      description: 'Main game world scene',
-      type: SCENE_TYPES.GAME,
-      enabled: true,
-      persistent: true,
-      preload: true,
-      background: 'game_bg.jpg',
-      music: 'game_music.mp3',
-      ui: ['game_ui', 'hud'],
-      scripts: ['game_controller.js', 'player_controller.js']
-    });
-
-    // Battle scene configuration
-    this.addSceneConfig('battle', {
-      name: 'Battle Scene',
-      description: 'Combat battle scene',
-      type: SCENE_TYPES.BATTLE,
-      enabled: true,
-      persistent: false,
-      preload: true,
-      background: 'battle_bg.jpg',
-      music: 'battle_music.mp3',
-      ui: ['battle_ui', 'combat_hud'],
-      scripts: ['battle_controller.js', 'combat_system.js']
-    });
-
-    // Inventory scene configuration
-    this.addSceneConfig('inventory', {
-      name: 'Inventory',
-      description: 'Player inventory scene',
-      type: SCENE_TYPES.INVENTORY,
-      enabled: true,
-      persistent: false,
-      preload: false,
-      background: 'inventory_bg.jpg',
-      music: null,
-      ui: ['inventory_ui'],
-      scripts: ['inventory_controller.js']
-    });
-
-    // Shop scene configuration
-    this.addSceneConfig('shop', {
-      name: 'Shop',
-      description: 'Item shop scene',
-      type: SCENE_TYPES.SHOP,
-      enabled: true,
-      persistent: false,
-      preload: false,
-      background: 'shop_bg.jpg',
-      music: 'shop_music.mp3',
-      ui: ['shop_ui'],
-      scripts: ['shop_controller.js']
-    });
-
-    // Dungeon scene configuration
-    this.addSceneConfig('dungeon', {
-      name: 'Dungeon',
-      description: 'Dungeon exploration scene',
-      type: SCENE_TYPES.DUNGEON,
-      enabled: true,
-      persistent: false,
-      preload: true,
-      background: 'dungeon_bg.jpg',
-      music: 'dungeon_music.mp3',
-      ui: ['dungeon_ui', 'hud'],
-      scripts: ['dungeon_controller.js']
-    });
-
-    // Cutscene configuration
-    this.addSceneConfig('cutscene', {
-      name: 'Cutscene',
-      description: 'Story cutscene',
-      type: SCENE_TYPES.CUTSCENE,
-      enabled: true,
-      persistent: false,
-      preload: true,
-      background: null,
-      music: 'cutscene_music.mp3',
-      ui: ['cutscene_ui'],
-      scripts: ['cutscene_controller.js']
-    });
-
-    // Loading scene configuration
-    this.addSceneConfig('loading', {
-      name: 'Loading',
-      description: 'Loading screen scene',
-      type: SCENE_TYPES.LOADING,
-      enabled: true,
-      persistent: false,
-      preload: false,
-      background: 'loading_bg.jpg',
-      music: null,
-      ui: ['loading_ui'],
-      scripts: ['loading_controller.js']
-    });
-
-    logger.info('Scene system initialized with default configurations');
-  }
-
-  /**
-   * Add scene configuration
-   */
-  addSceneConfig(configId, configData) {
-    const config = {
-      configId,
-      name: configData.name,
-      description: configData.description,
-      type: configData.type,
-      enabled: configData.enabled !== false,
-      persistent: configData.persistent || false,
-      preload: configData.preload || false,
-      background: configData.background,
-      music: configData.music,
-      ui: configData.ui || [],
-      scripts: configData.scripts || [],
-      createdAt: Date.now()
+    this.previousScene = null;
+    this.transitionQueue = [];
+    this.sceneSettings = {
+      defaultTransition: TRANSITION_TYPES.FADE,
+      defaultTransitionDuration: 1000,
+      enableHistory: true,
+      maxHistorySize: 10,
+      preloadScenes: true,
+      unloadTimeout: 5000
     };
+    this.sceneHistory = [];
+    this.isTransitioning = false;
+    this.initializeDefaultScenes();
+    logger.info('Scene system initialized');
+  }
 
-    this.sceneConfigs.set(configId, config);
-    logger.info('Scene configuration added', { configId, name: config.name });
+  /**
+   * Initialize default scenes
+   */
+  initializeDefaultScenes() {
+    // Main menu scene
+    this.createScene('main_menu', {
+      name: 'Main Menu',
+      type: SCENE_TYPES.MENU,
+      preload: true,
+      persistent: false,
+      data: {
+        backgroundMusic: 'menu_music',
+        ui: 'main_menu_ui'
+      }
+    });
+
+    // Game scene
+    this.createScene('game', {
+      name: 'Game World',
+      type: SCENE_TYPES.GAME,
+      preload: false,
+      persistent: true,
+      data: {
+        world: 'overworld',
+        player: null,
+        camera: 'main_camera'
+      }
+    });
+
+    // Loading scene
+    this.createScene('loading', {
+      name: 'Loading Screen',
+      type: SCENE_TYPES.LOADING,
+      preload: true,
+      persistent: false,
+      data: {
+        loadingBar: true,
+        tips: true
+      }
+    });
+
+    // Inventory scene
+    this.createScene('inventory', {
+      name: 'Inventory',
+      type: SCENE_TYPES.INVENTORY,
+      preload: true,
+      persistent: false,
+      overlay: true,
+      data: {
+        ui: 'inventory_ui',
+        sortOptions: true
+      }
+    });
+
+    // Battle scene
+    this.createScene('battle', {
+      name: 'Battle Arena',
+      type: SCENE_TYPES.BATTLE,
+      preload: false,
+      persistent: false,
+      data: {
+        arena: null,
+        participants: [],
+        battleUI: 'battle_ui'
+      }
+    });
+
+    logger.info('Default scenes initialized');
   }
 
   /**
    * Create scene
    */
-  createScene(sceneId, configId, options = {}) {
-    const config = this.sceneConfigs.get(configId);
-    if (!config) {
-      throw new Error('Scene configuration not found');
-    }
-
-    if (!config.enabled) {
-      throw new Error('Scene configuration is disabled');
-    }
-
+  createScene(sceneId, options = {}) {
     const scene = {
       sceneId,
-      configId,
-      name: options.name || config.name,
-      type: config.type,
-      state: SCENE_STATES.LOADING,
-      persistent: config.persistent,
-      preload: config.preload,
-      background: options.background || config.background,
-      music: options.music || config.music,
-      ui: options.ui || [...config.ui],
-      scripts: options.scripts || [...config.scripts],
-      objects: [],
-      entities: [],
-      cameras: [],
-      lights: [],
-      audio: [],
+      name: options.name || `Scene ${sceneId}`,
+      type: options.type || SCENE_TYPES.GAME,
+      state: SCENE_STATES.UNLOADED,
+      preload: options.preload || false,
+      persistent: options.persistent || false,
+      overlay: options.overlay || false,
+      data: options.data || {},
+      resources: options.resources || [],
+      dependencies: options.dependencies || [],
+      loadProgress: 0,
+      loadStartTime: 0,
+      loadDuration: 0,
+      unloadTimer: null,
+      enabled: options.enabled !== false,
       metadata: options.metadata || {},
       createdAt: Date.now(),
       lastUpdate: Date.now()
@@ -235,19 +164,21 @@ class SceneSystem {
 
     this.scenes.set(sceneId, scene);
 
-    // Emit scene created event
-    eventManager.emit('scene.created', {
-      sceneId,
-      configId,
-      type: config.type,
-      name: scene.name
+    // Preload if enabled
+    if (scene.preload && this.sceneSettings.preloadScenes) {
+      this.loadScene(sceneId);
+    }
+
+    eventManager.emit('scene.scene_created', { 
+      sceneId, 
+      name: scene.name, 
+      type: scene.type 
     });
 
-    logger.info('Scene created', {
-      sceneId,
-      configId,
-      type: config.type,
-      name: scene.name
+    logger.info('Scene created', { 
+      sceneId, 
+      name: scene.name, 
+      type: scene.type 
     });
 
     return scene;
@@ -256,71 +187,152 @@ class SceneSystem {
   /**
    * Load scene
    */
-  async loadScene(sceneId, options = {}) {
+  async loadScene(sceneId) {
     const scene = this.scenes.get(sceneId);
     if (!scene) {
       throw new Error('Scene not found');
     }
 
+    if (scene.state === SCENE_STATES.LOADED || scene.state === SCENE_STATES.LOADING) {
+      return scene;
+    }
+
     scene.state = SCENE_STATES.LOADING;
+    scene.loadStartTime = Date.now();
+    scene.loadProgress = 0;
 
-    // Emit scene loading event
-    eventManager.emit('scene.loading', {
-      sceneId,
-      type: scene.type,
-      name: scene.name
+    eventManager.emit('scene.scene_loading_started', { 
+      sceneId, 
+      name: scene.name 
     });
 
-    logger.info('Scene loading started', {
-      sceneId,
-      type: scene.type,
-      name: scene.name
-    });
+    logger.info('Scene loading started', { sceneId, name: scene.name });
 
     try {
-      // Load scene resources
-      await this.loadSceneResources(scene);
+      // Load dependencies first
+      for (const depId of scene.dependencies) {
+        await this.loadScene(depId);
+      }
 
-      // Initialize scene
-      await this.initializeScene(scene);
+      // Simulate loading progress
+      const loadSteps = scene.resources.length || 1;
+      for (let i = 0; i < loadSteps; i++) {
+        scene.loadProgress = (i + 1) / loadSteps;
+        
+        eventManager.emit('scene.scene_loading_progress', { 
+          sceneId, 
+          name: scene.name, 
+          progress: scene.loadProgress 
+        });
 
-      // Set scene as active
-      scene.state = SCENE_STATES.ACTIVE;
-      this.currentScene = scene;
+        // Simulate async loading
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
 
-      // Add to scene stack
-      this.sceneStack.push(scene);
+      scene.state = SCENE_STATES.LOADED;
+      scene.loadDuration = Date.now() - scene.loadStartTime;
+      scene.lastUpdate = Date.now();
 
-      // Emit scene loaded event
-      eventManager.emit('scene.loaded', {
-        sceneId,
-        type: scene.type,
-        name: scene.name
+      // Clear unload timer if exists
+      if (scene.unloadTimer) {
+        clearTimeout(scene.unloadTimer);
+        scene.unloadTimer = null;
+      }
+
+      eventManager.emit('scene.scene_loaded', { 
+        sceneId, 
+        name: scene.name, 
+        duration: scene.loadDuration 
       });
 
-      logger.info('Scene loaded', {
-        sceneId,
-        type: scene.type,
-        name: scene.name
+      logger.info('Scene loaded', { 
+        sceneId, 
+        name: scene.name, 
+        duration: scene.loadDuration 
       });
 
     } catch (error) {
-      scene.state = SCENE_STATES.DESTROYED;
-      scene.error = error.message;
-
-      // Emit scene failed event
-      eventManager.emit('scene.failed', {
-        sceneId,
-        type: scene.type,
-        name: scene.name,
-        error: error.message
+      scene.state = SCENE_STATES.UNLOADED;
+      
+      eventManager.emit('scene.scene_load_failed', { 
+        sceneId, 
+        name: scene.name, 
+        error: error.message 
       });
 
-      logger.error('Scene loading failed', {
-        sceneId,
-        type: scene.type,
-        name: scene.name,
-        error: error.message
+      logger.error('Scene load failed', { 
+        sceneId, 
+        name: scene.name, 
+        error: error.message 
+      });
+
+      throw error;
+    }
+
+    return scene;
+  }
+
+  /**
+   * Unload scene
+   */
+  async unloadScene(sceneId, force = false) {
+    const scene = this.scenes.get(sceneId);
+    if (!scene) {
+      throw new Error('Scene not found');
+    }
+
+    if (scene.persistent && !force) {
+      logger.warn('Cannot unload persistent scene', { sceneId, name: scene.name });
+      return;
+    }
+
+    if (scene.state === SCENE_STATES.UNLOADED || scene.state === SCENE_STATES.UNLOADING) {
+      return;
+    }
+
+    scene.state = SCENE_STATES.UNLOADING;
+
+    eventManager.emit('scene.scene_unloading_started', { 
+      sceneId, 
+      name: scene.name 
+    });
+
+    logger.info('Scene unloading started', { sceneId, name: scene.name });
+
+    try {
+      // Simulate unloading
+      await new Promise(resolve => setTimeout(resolve, 100));
+
+      scene.state = SCENE_STATES.UNLOADED;
+      scene.loadProgress = 0;
+      scene.lastUpdate = Date.now();
+
+      // Clear unload timer
+      if (scene.unloadTimer) {
+        clearTimeout(scene.unloadTimer);
+        scene.unloadTimer = null;
+      }
+
+      eventManager.emit('scene.scene_unloaded', { 
+        sceneId, 
+        name: scene.name 
+      });
+
+      logger.info('Scene unloaded', { sceneId, name: scene.name });
+
+    } catch (error) {
+      scene.state = SCENE_STATES.LOADED;
+      
+      eventManager.emit('scene.scene_unload_failed', { 
+        sceneId, 
+        name: scene.name, 
+        error: error.message 
+      });
+
+      logger.error('Scene unload failed', { 
+        sceneId, 
+        name: scene.name, 
+        error: error.message 
       });
 
       throw error;
@@ -328,504 +340,391 @@ class SceneSystem {
   }
 
   /**
-   * Load scene resources
+   * Activate scene
    */
-  async loadSceneResources(scene) {
-    // Simulate resource loading
-    await new Promise(resolve => setTimeout(resolve, 1000));
-
-    // Load background
-    if (scene.background) {
-      scene.backgroundLoaded = true;
-      logger.debug('Background loaded', { sceneId: scene.sceneId, background: scene.background });
-    }
-
-    // Load music
-    if (scene.music) {
-      scene.musicLoaded = true;
-      logger.debug('Music loaded', { sceneId: scene.sceneId, music: scene.music });
-    }
-
-    // Load UI elements
-    for (const uiElement of scene.ui) {
-      scene.uiLoaded = scene.uiLoaded || [];
-      scene.uiLoaded.push(uiElement);
-      logger.debug('UI element loaded', { sceneId: scene.sceneId, ui: uiElement });
-    }
-
-    // Load scripts
-    for (const script of scene.scripts) {
-      scene.scriptsLoaded = scene.scriptsLoaded || [];
-      scene.scriptsLoaded.push(script);
-      logger.debug('Script loaded', { sceneId: scene.sceneId, script });
-    }
-  }
-
-  /**
-   * Initialize scene
-   */
-  async initializeScene(scene) {
-    // Simulate scene initialization
-    await new Promise(resolve => setTimeout(resolve, 500));
-
-    // Initialize scene objects
-    scene.objects = this.createSceneObjects(scene);
-
-    // Initialize scene entities
-    scene.entities = this.createSceneEntities(scene);
-
-    // Initialize scene cameras
-    scene.cameras = this.createSceneCameras(scene);
-
-    // Initialize scene lights
-    scene.lights = this.createSceneLights(scene);
-
-    // Initialize scene audio
-    scene.audio = this.createSceneAudio(scene);
-
-    logger.debug('Scene initialized', {
-      sceneId: scene.sceneId,
-      objects: scene.objects.length,
-      entities: scene.entities.length,
-      cameras: scene.cameras.length,
-      lights: scene.lights.length
-    });
-  }
-
-  /**
-   * Create scene objects
-   */
-  createSceneObjects(scene) {
-    // Simulate object creation
-    const objects = [];
-    
-    switch (scene.type) {
-      case SCENE_TYPES.GAME:
-        objects.push(
-          { id: 'player', type: 'character', position: { x: 0, y: 0, z: 0 } },
-          { id: 'npc1', type: 'npc', position: { x: 100, y: 0, z: 0 } },
-          { id: 'npc2', type: 'npc', position: { x: -100, y: 0, z: 0 } }
-        );
-        break;
-      case SCENE_TYPES.BATTLE:
-        objects.push(
-          { id: 'player', type: 'character', position: { x: -200, y: 0, z: 0 } },
-          { id: 'enemy', type: 'enemy', position: { x: 200, y: 0, z: 0 } }
-        );
-        break;
-      case SCENE_TYPES.DUNGEON:
-        objects.push(
-          { id: 'player', type: 'character', position: { x: 0, y: 0, z: 0 } },
-          { id: 'chest1', type: 'chest', position: { x: 150, y: 0, z: 0 } },
-          { id: 'chest2', type: 'chest', position: { x: -150, y: 0, z: 0 } }
-        );
-        break;
-    }
-
-    return objects;
-  }
-
-  /**
-   * Create scene entities
-   */
-  createSceneEntities(scene) {
-    // Simulate entity creation
-    const entities = [];
-    
-    switch (scene.type) {
-      case SCENE_TYPES.GAME:
-        entities.push(
-          { id: 'world', type: 'environment', active: true },
-          { id: 'weather', type: 'weather', active: true },
-          { id: 'particles', type: 'particle_system', active: true }
-        );
-        break;
-      case SCENE_TYPES.BATTLE:
-        entities.push(
-          { id: 'combat', type: 'combat_system', active: true },
-          { id: 'effects', type: 'effect_system', active: true }
-        );
-        break;
-    }
-
-    return entities;
-  }
-
-  /**
-   * Create scene cameras
-   */
-  createSceneCameras(scene) {
-    // Simulate camera creation
-    const cameras = [];
-    
-    switch (scene.type) {
-      case SCENE_TYPES.GAME:
-        cameras.push({
-          id: 'main_camera',
-          type: 'perspective',
-          position: { x: 0, y: 100, z: 200 },
-          target: { x: 0, y: 0, z: 0 },
-          fov: 60,
-          near: 0.1,
-          far: 1000
-        });
-        break;
-      case SCENE_TYPES.BATTLE:
-        cameras.push({
-          id: 'battle_camera',
-          type: 'perspective',
-          position: { x: 0, y: 50, z: 100 },
-          target: { x: 0, y: 0, z: 0 },
-          fov: 45,
-          near: 0.1,
-          far: 500
-        });
-        break;
-    }
-
-    return cameras;
-  }
-
-  /**
-   * Create scene lights
-   */
-  createSceneLights(scene) {
-    // Simulate light creation
-    const lights = [];
-    
-    switch (scene.type) {
-      case SCENE_TYPES.GAME:
-        lights.push(
-          { id: 'sun', type: 'directional', color: { r: 1, g: 1, b: 1 }, intensity: 1.0 },
-          { id: 'ambient', type: 'ambient', color: { r: 0.3, g: 0.3, b: 0.3 }, intensity: 0.5 }
-        );
-        break;
-      case SCENE_TYPES.BATTLE:
-        lights.push(
-          { id: 'battle_light', type: 'point', color: { r: 1, g: 1, b: 1 }, intensity: 0.8 },
-          { id: 'ambient', type: 'ambient', color: { r: 0.2, g: 0.2, b: 0.2 }, intensity: 0.3 }
-        );
-        break;
-    }
-
-    return lights;
-  }
-
-  /**
-   * Create scene audio
-   */
-  createSceneAudio(scene) {
-    // Simulate audio creation
-    const audio = [];
-    
-    if (scene.music) {
-      audio.push({
-        id: 'background_music',
-        type: 'music',
-        file: scene.music,
-        loop: true,
-        volume: 0.6
-      });
-    }
-
-    return audio;
-  }
-
-  /**
-   * Update scene
-   */
-  updateScene(sceneId, deltaTime) {
-    const scene = this.scenes.get(sceneId);
-    if (!scene || scene.state !== SCENE_STATES.ACTIVE) {
-      return;
-    }
-
-    // Update scene objects
-    this.updateSceneObjects(scene, deltaTime);
-
-    // Update scene entities
-    this.updateSceneEntities(scene, deltaTime);
-
-    // Update scene cameras
-    this.updateSceneCameras(scene, deltaTime);
-
-    // Update scene lights
-    this.updateSceneLights(scene, deltaTime);
-
-    // Update scene audio
-    this.updateSceneAudio(scene, deltaTime);
-
-    scene.lastUpdate = Date.now();
-  }
-
-  /**
-   * Update scene objects
-   */
-  updateSceneObjects(scene, deltaTime) {
-    for (const object of scene.objects) {
-      // Simulate object update
-      logger.debug('Object updated', { sceneId: scene.sceneId, objectId: object.id });
-    }
-  }
-
-  /**
-   * Update scene entities
-   */
-  updateSceneEntities(scene, deltaTime) {
-    for (const entity of scene.entities) {
-      if (entity.active) {
-        // Simulate entity update
-        logger.debug('Entity updated', { sceneId: scene.sceneId, entityId: entity.id });
-      }
-    }
-  }
-
-  /**
-   * Update scene cameras
-   */
-  updateSceneCameras(scene, deltaTime) {
-    for (const camera of scene.cameras) {
-      // Simulate camera update
-      logger.debug('Camera updated', { sceneId: scene.sceneId, cameraId: camera.id });
-    }
-  }
-
-  /**
-   * Update scene lights
-   */
-  updateSceneLights(scene, deltaTime) {
-    for (const light of scene.lights) {
-      // Simulate light update
-      logger.debug('Light updated', { sceneId: scene.sceneId, lightId: light.id });
-    }
-  }
-
-  /**
-   * Update scene audio
-   */
-  updateSceneAudio(scene, deltaTime) {
-    for (const audio of scene.audio) {
-      // Simulate audio update
-      logger.debug('Audio updated', { sceneId: scene.sceneId, audioId: audio.id });
-    }
-  }
-
-  /**
-   * Transition to scene
-   */
-  async transitionToScene(sceneId, transitionType = TRANSITION_TYPES.FADE, duration = 1000) {
+  async activateScene(sceneId, options = {}) {
     const scene = this.scenes.get(sceneId);
     if (!scene) {
       throw new Error('Scene not found');
     }
 
-    // Create transition
-    const transition = {
-      transitionId: this.generateTransitionId(),
-      fromScene: this.currentScene ? this.currentScene.sceneId : null,
-      toScene: sceneId,
-      type: transitionType,
-      duration,
-      startTime: Date.now(),
-      progress: 0,
-      completed: false
-    };
-
-    this.transitions.set(transition.transitionId, transition);
-
-    // Emit transition started event
-    eventManager.emit('scene.transition_started', {
-      transitionId: transition.transitionId,
-      fromScene: transition.fromScene,
-      toScene: transition.toScene,
-      type: transitionType
-    });
-
-    logger.info('Scene transition started', {
-      transitionId: transition.transitionId,
-      fromScene: transition.fromScene,
-      toScene: transition.toScene,
-      type: transitionType
-    });
-
-    // Start transition
-    await this.performTransition(transition);
-
-    return transition;
-  }
-
-  /**
-   * Perform transition
-   */
-  async performTransition(transition) {
-    const startTime = Date.now();
-    const duration = transition.duration;
-
-    while (Date.now() - startTime < duration) {
-      const elapsed = Date.now() - startTime;
-      transition.progress = elapsed / duration;
-
-      // Update transition based on type
-      this.updateTransition(transition);
-
-      // Emit transition progress event
-      eventManager.emit('scene.transition_progress', {
-        transitionId: transition.transitionId,
-        progress: transition.progress
-      });
-
-      await new Promise(resolve => setTimeout(resolve, 16)); // 60 FPS
+    if (!scene.enabled) {
+      throw new Error('Scene is disabled');
     }
 
-    transition.progress = 1.0;
-    transition.completed = true;
+    // Load scene if not loaded
+    if (scene.state === SCENE_STATES.UNLOADED) {
+      await this.loadScene(sceneId);
+    }
 
-    // Load target scene
-    await this.loadScene(transition.toScene);
+    // Handle current scene
+    if (this.currentScene && this.currentScene !== sceneId) {
+      const currentSceneObj = this.scenes.get(this.currentScene);
+      if (currentSceneObj) {
+        // Pause or deactivate current scene
+        if (scene.overlay) {
+          currentSceneObj.state = SCENE_STATES.PAUSED;
+          this.sceneStack.push(this.currentScene);
+        } else {
+          currentSceneObj.state = SCENE_STATES.LOADED;
+          
+          // Schedule unload for non-persistent scenes
+          if (!currentSceneObj.persistent) {
+            this.scheduleUnload(this.currentScene);
+          }
+        }
+      }
+    }
 
-    // Emit transition completed event
-    eventManager.emit('scene.transition_completed', {
-      transitionId: transition.transitionId,
-      fromScene: transition.fromScene,
-      toScene: transition.toScene
+    // Update scene state
+    scene.state = SCENE_STATES.ACTIVE;
+    scene.lastUpdate = Date.now();
+
+    // Update current scene
+    this.previousScene = this.currentScene;
+    this.currentScene = sceneId;
+
+    // Add to history
+    if (this.sceneSettings.enableHistory) {
+      this.addToHistory(sceneId);
+    }
+
+    eventManager.emit('scene.scene_activated', { 
+      sceneId, 
+      name: scene.name, 
+      previousScene: this.previousScene 
     });
 
-    logger.info('Scene transition completed', {
-      transitionId: transition.transitionId,
-      fromScene: transition.fromScene,
-      toScene: transition.toScene
+    logger.info('Scene activated', { 
+      sceneId, 
+      name: scene.name, 
+      previousScene: this.previousScene 
     });
+
+    return scene;
   }
 
   /**
-   * Update transition
+   * Deactivate scene
    */
-  updateTransition(transition) {
-    switch (transition.type) {
+  deactivateScene(sceneId) {
+    const scene = this.scenes.get(sceneId);
+    if (!scene) {
+      throw new Error('Scene not found');
+    }
+
+    if (scene.state !== SCENE_STATES.ACTIVE) {
+      return;
+    }
+
+    scene.state = SCENE_STATES.LOADED;
+    scene.lastUpdate = Date.now();
+
+    // If this was current scene, update current scene
+    if (this.currentScene === sceneId) {
+      // Restore from stack if overlay
+      if (this.sceneStack.length > 0) {
+        const previousSceneId = this.sceneStack.pop();
+        const previousSceneObj = this.scenes.get(previousSceneId);
+        if (previousSceneObj) {
+          previousSceneObj.state = SCENE_STATES.ACTIVE;
+          this.currentScene = previousSceneId;
+        }
+      } else {
+        this.currentScene = null;
+      }
+    }
+
+    eventManager.emit('scene.scene_deactivated', { 
+      sceneId, 
+      name: scene.name 
+    });
+
+    logger.info('Scene deactivated', { sceneId, name: scene.name });
+  }
+
+  /**
+   * Transition to scene
+   */
+  async transitionToScene(sceneId, options = {}) {
+    if (this.isTransitioning) {
+      this.transitionQueue.push({ sceneId, options });
+      return;
+    }
+
+    this.isTransitioning = true;
+
+    const transitionType = options.transitionType || this.sceneSettings.defaultTransition;
+    const duration = options.duration || this.sceneSettings.defaultTransitionDuration;
+
+    eventManager.emit('scene.transition_started', { 
+      sceneId, 
+      transitionType, 
+      duration 
+    });
+
+    logger.info('Scene transition started', { 
+      sceneId, 
+      transitionType, 
+      duration 
+    });
+
+    try {
+      // Start transition
+      await this.executeTransition(transitionType, duration / 2, 'out');
+
+      // Activate new scene
+      await this.activateScene(sceneId, options);
+
+      // Complete transition
+      await this.executeTransition(transitionType, duration / 2, 'in');
+
+      eventManager.emit('scene.transition_completed', { 
+        sceneId, 
+        transitionType, 
+        duration 
+      });
+
+      logger.info('Scene transition completed', { 
+        sceneId, 
+        transitionType, 
+        duration 
+      });
+
+    } catch (error) {
+      eventManager.emit('scene.transition_failed', { 
+        sceneId, 
+        transitionType, 
+        error: error.message 
+      });
+
+      logger.error('Scene transition failed', { 
+        sceneId, 
+        transitionType, 
+        error: error.message 
+      });
+
+      throw error;
+    } finally {
+      this.isTransitioning = false;
+
+      // Process queued transitions
+      if (this.transitionQueue.length > 0) {
+        const nextTransition = this.transitionQueue.shift();
+        setTimeout(() => {
+          this.transitionToScene(nextTransition.sceneId, nextTransition.options);
+        }, 100);
+      }
+    }
+  }
+
+  /**
+   * Execute transition effect
+   */
+  async executeTransition(type, duration, phase) {
+    switch (type) {
       case TRANSITION_TYPES.FADE:
-        this.updateFadeTransition(transition);
+        await this.fadeTransition(duration, phase);
         break;
       case TRANSITION_TYPES.SLIDE:
-        this.updateSlideTransition(transition);
+        await this.slideTransition(duration, phase);
         break;
-      case TRANSITION_TYPES.ZOOM:
-        this.updateZoomTransition(transition);
+      case TRANSITION_TYPES.SCALE:
+        await this.scaleTransition(duration, phase);
+        break;
+      case TRANSITION_TYPES.ROTATE:
+        await this.rotateTransition(duration, phase);
         break;
       case TRANSITION_TYPES.WIPE:
-        this.updateWipeTransition(transition);
+        await this.wipeTransition(duration, phase);
         break;
-      case TRANSITION_TYPES.CROSSFADE:
-        this.updateCrossfadeTransition(transition);
+      case TRANSITION_TYPES.DISSOLVE:
+        await this.dissolveTransition(duration, phase);
+        break;
+      default:
+        await new Promise(resolve => setTimeout(resolve, duration));
         break;
     }
   }
 
   /**
-   * Update fade transition
+   * Fade transition
    */
-  updateFadeTransition(transition) {
-    // Simulate fade transition
-    logger.debug('Fade transition updated', { progress: transition.progress });
-  }
+  async fadeTransition(duration, phase) {
+    const steps = 20;
+    const stepDuration = duration / steps;
 
-  /**
-   * Update slide transition
-   */
-  updateSlideTransition(transition) {
-    // Simulate slide transition
-    logger.debug('Slide transition updated', { progress: transition.progress });
-  }
-
-  /**
-   * Update zoom transition
-   */
-  updateZoomTransition(transition) {
-    // Simulate zoom transition
-    logger.debug('Zoom transition updated', { progress: transition.progress });
-  }
-
-  /**
-   * Update wipe transition
-   */
-  updateWipeTransition(transition) {
-    // Simulate wipe transition
-    logger.debug('Wipe transition updated', { progress: transition.progress });
-  }
-
-  /**
-   * Update crossfade transition
-   */
-  updateCrossfadeTransition(transition) {
-    // Simulate crossfade transition
-    logger.debug('Crossfade transition updated', { progress: transition.progress });
-  }
-
-  /**
-   * Pause scene
-   */
-  pauseScene(sceneId) {
-    const scene = this.scenes.get(sceneId);
-    if (scene && scene.state === SCENE_STATES.ACTIVE) {
-      scene.state = SCENE_STATES.PAUSED;
+    for (let i = 0; i < steps; i++) {
+      const progress = i / (steps - 1);
+      const alpha = phase === 'out' ? 1 - progress : progress;
       
-      // Emit scene paused event
-      eventManager.emit('scene.paused', {
-        sceneId,
-        type: scene.type,
-        name: scene.name
+      eventManager.emit('scene.transition_update', { 
+        type: TRANSITION_TYPES.FADE, 
+        phase, 
+        progress, 
+        alpha 
       });
 
-      logger.info('Scene paused', { sceneId, type: scene.type });
+      await new Promise(resolve => setTimeout(resolve, stepDuration));
     }
   }
 
   /**
-   * Resume scene
+   * Slide transition
    */
-  resumeScene(sceneId) {
-    const scene = this.scenes.get(sceneId);
-    if (scene && scene.state === SCENE_STATES.PAUSED) {
-      scene.state = SCENE_STATES.ACTIVE;
+  async slideTransition(duration, phase) {
+    const steps = 20;
+    const stepDuration = duration / steps;
+
+    for (let i = 0; i < steps; i++) {
+      const progress = i / (steps - 1);
+      const offset = phase === 'out' ? progress : 1 - progress;
       
-      // Emit scene resumed event
-      eventManager.emit('scene.resumed', {
-        sceneId,
-        type: scene.type,
-        name: scene.name
+      eventManager.emit('scene.transition_update', { 
+        type: TRANSITION_TYPES.SLIDE, 
+        phase, 
+        progress, 
+        offset 
       });
 
-      logger.info('Scene resumed', { sceneId, type: scene.type });
+      await new Promise(resolve => setTimeout(resolve, stepDuration));
     }
   }
 
   /**
-   * Destroy scene
+   * Scale transition
    */
-  destroyScene(sceneId) {
-    const scene = this.scenes.get(sceneId);
-    if (scene) {
-      scene.state = SCENE_STATES.DESTROYED;
+  async scaleTransition(duration, phase) {
+    const steps = 20;
+    const stepDuration = duration / steps;
+
+    for (let i = 0; i < steps; i++) {
+      const progress = i / (steps - 1);
+      const scale = phase === 'out' ? 1 - progress : progress;
       
-      // Remove from scene stack
-      const index = this.sceneStack.findIndex(s => s.sceneId === sceneId);
-      if (index !== -1) {
-        this.sceneStack.splice(index, 1);
-      }
-
-      // Set current scene to previous scene
-      if (this.currentScene && this.currentScene.sceneId === sceneId) {
-        this.currentScene = this.sceneStack.length > 0 ? this.sceneStack[this.sceneStack.length - 1] : null;
-      }
-
-      // Emit scene destroyed event
-      eventManager.emit('scene.destroyed', {
-        sceneId,
-        type: scene.type,
-        name: scene.name
+      eventManager.emit('scene.transition_update', { 
+        type: TRANSITION_TYPES.SCALE, 
+        phase, 
+        progress, 
+        scale 
       });
 
-      logger.info('Scene destroyed', { sceneId, type: scene.type });
+      await new Promise(resolve => setTimeout(resolve, stepDuration));
     }
+  }
+
+  /**
+   * Rotate transition
+   */
+  async rotateTransition(duration, phase) {
+    const steps = 20;
+    const stepDuration = duration / steps;
+
+    for (let i = 0; i < steps; i++) {
+      const progress = i / (steps - 1);
+      const rotation = phase === 'out' ? progress * 360 : (1 - progress) * 360;
+      
+      eventManager.emit('scene.transition_update', { 
+        type: TRANSITION_TYPES.ROTATE, 
+        phase, 
+        progress, 
+        rotation 
+      });
+
+      await new Promise(resolve => setTimeout(resolve, stepDuration));
+    }
+  }
+
+  /**
+   * Wipe transition
+   */
+  async wipeTransition(duration, phase) {
+    const steps = 20;
+    const stepDuration = duration / steps;
+
+    for (let i = 0; i < steps; i++) {
+      const progress = i / (steps - 1);
+      const wipePosition = phase === 'out' ? progress : 1 - progress;
+      
+      eventManager.emit('scene.transition_update', { 
+        type: TRANSITION_TYPES.WIPE, 
+        phase, 
+        progress, 
+        wipePosition 
+      });
+
+      await new Promise(resolve => setTimeout(resolve, stepDuration));
+    }
+  }
+
+  /**
+   * Dissolve transition
+   */
+  async dissolveTransition(duration, phase) {
+    const steps = 20;
+    const stepDuration = duration / steps;
+
+    for (let i = 0; i < steps; i++) {
+      const progress = i / (steps - 1);
+      const dissolve = phase === 'out' ? 1 - progress : progress;
+      
+      eventManager.emit('scene.transition_update', { 
+        type: TRANSITION_TYPES.DISSOLVE, 
+        phase, 
+        progress, 
+        dissolve 
+      });
+
+      await new Promise(resolve => setTimeout(resolve, stepDuration));
+    }
+  }
+
+  /**
+   * Schedule scene unload
+   */
+  scheduleUnload(sceneId) {
+    const scene = this.scenes.get(sceneId);
+    if (!scene || scene.persistent) {
+      return;
+    }
+
+    // Clear existing timer
+    if (scene.unloadTimer) {
+      clearTimeout(scene.unloadTimer);
+    }
+
+    scene.unloadTimer = setTimeout(() => {
+      this.unloadScene(sceneId);
+    }, this.sceneSettings.unloadTimeout);
+  }
+
+  /**
+   * Add to scene history
+   */
+  addToHistory(sceneId) {
+    this.sceneHistory.push({
+      sceneId,
+      timestamp: Date.now()
+    });
+
+    // Keep only recent history
+    if (this.sceneHistory.length > this.sceneSettings.maxHistorySize) {
+      this.sceneHistory = this.sceneHistory.slice(-this.sceneSettings.maxHistorySize);
+    }
+  }
+
+  /**
+   * Go back to previous scene
+   */
+  goBack() {
+    if (this.sceneHistory.length < 2) {
+      logger.warn('No previous scene in history');
+      return;
+    }
+
+    // Get previous scene (skip current)
+    const previousEntry = this.sceneHistory[this.sceneHistory.length - 2];
+    this.transitionToScene(previousEntry.sceneId);
   }
 
   /**
@@ -851,17 +750,11 @@ class SceneSystem {
   }
 
   /**
-   * Get current scene
+   * Get scenes by state
    */
-  getCurrentScene() {
-    return this.currentScene;
-  }
-
-  /**
-   * Get scene stack
-   */
-  getSceneStack() {
-    return [...this.sceneStack];
+  getScenesByState(state) {
+    return Array.from(this.scenes.values())
+      .filter(scene => scene.state === state);
   }
 
   /**
@@ -869,20 +762,23 @@ class SceneSystem {
    */
   getSceneStatistics() {
     const scenes = this.getAllScenes();
-    const configs = Array.from(this.sceneConfigs.values());
     
     const stats = {
       totalScenes: scenes.length,
+      loadedScenes: scenes.filter(s => s.state === SCENE_STATES.LOADED).length,
       activeScenes: scenes.filter(s => s.state === SCENE_STATES.ACTIVE).length,
-      pausedScenes: scenes.filter(s => s.state === SCENE_STATES.PAUSED).length,
-      loadingScenes: scenes.filter(s => s.state === SCENE_STATES.LOADING).length,
-      destroyedScenes: scenes.filter(s => s.state === SCENE_STATES.DESTROYED).length,
-      totalConfigs: configs.length,
-      enabledConfigs: configs.filter(c => c.enabled).length,
+      unloadedScenes: scenes.filter(s => s.state === SCENE_STATES.UNLOADED).length,
+      persistentScenes: scenes.filter(s => s.persistent).length,
+      preloadedScenes: scenes.filter(s => s.preload).length,
+      overlayScenes: scenes.filter(s => s.overlay).length,
+      currentScene: this.currentScene,
+      previousScene: this.previousScene,
+      isTransitioning: this.isTransitioning,
+      sceneStackSize: this.sceneStack.length,
+      historySize: this.sceneHistory.length,
+      queuedTransitions: this.transitionQueue.length,
       byType: {},
-      byState: {},
-      currentScene: this.currentScene ? this.currentScene.sceneId : null,
-      sceneStackDepth: this.sceneStack.length
+      byState: {}
     };
 
     // Group by type
@@ -907,47 +803,75 @@ class SceneSystem {
   }
 
   /**
-   * Generate transition ID
+   * Clear scene history
    */
-  generateTransitionId() {
-    return `transition_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+  clearHistory() {
+    this.sceneHistory = [];
+    eventManager.emit('scene.history_cleared');
+    logger.info('Scene history cleared');
   }
 
   /**
    * Remove scene
    */
-  removeScene(sceneId) {
+  async removeScene(sceneId) {
     const scene = this.scenes.get(sceneId);
-    if (scene) {
-      this.scenes.delete(sceneId);
-      
-      // Emit scene removed event
-      eventManager.emit('scene.removed', {
-        sceneId,
-        type: scene.type,
-        name: scene.name
-      });
-
-      logger.info('Scene removed', { sceneId, type: scene.type });
+    if (!scene) {
+      return;
     }
+
+    // Deactivate if active
+    if (scene.state === SCENE_STATES.ACTIVE) {
+      this.deactivateScene(sceneId);
+    }
+
+    // Unload if loaded
+    if (scene.state !== SCENE_STATES.UNLOADED) {
+      await this.unloadScene(sceneId, true);
+    }
+
+    // Clear from current/previous
+    if (this.currentScene === sceneId) {
+      this.currentScene = null;
+    }
+    if (this.previousScene === sceneId) {
+      this.previousScene = null;
+    }
+
+    // Remove from stack
+    const stackIndex = this.sceneStack.indexOf(sceneId);
+    if (stackIndex !== -1) {
+      this.sceneStack.splice(stackIndex, 1);
+    }
+
+    // Clear timers
+    if (scene.unloadTimer) {
+      clearTimeout(scene.unloadTimer);
+    }
+
+    this.scenes.delete(sceneId);
+
+    eventManager.emit('scene.scene_removed', { sceneId, name: scene.name });
+    logger.info('Scene removed', { sceneId, name: scene.name });
   }
 
   /**
-   * Clear scene stack
+   * Clear all scenes
    */
-  clearSceneStack() {
+  async clearAllScenes() {
+    for (const sceneId of this.scenes.keys()) {
+      await this.removeScene(sceneId);
+    }
+
     this.sceneStack = [];
+    this.transitionQueue = [];
+    this.sceneHistory = [];
     this.currentScene = null;
-    logger.info('Scene stack cleared');
-  }
+    this.previousScene = null;
+    this.isTransitioning = false;
 
-  /**
-   * Update all scenes
-   */
-  updateAllScenes(deltaTime) {
-    for (const scene of this.scenes.values()) {
-      this.updateScene(scene.sceneId, deltaTime);
-    }
+    eventManager.emit('scene.all_scenes_cleared');
+    logger.info('All scenes cleared');
   }
 }
 
