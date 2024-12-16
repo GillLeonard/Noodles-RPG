@@ -1,27 +1,22 @@
 // UI system for the Noodles RPG game
 
 const { logger } = require('../utils/logger');
-const { eventManager, EVENT_TYPES } = require('../utils/events');
+const { eventManager } = require('../utils/events');
 
 /**
  * UI element types
  */
-const UI_ELEMENT_TYPES = {
-  BUTTON: 'button',
-  LABEL: 'label',
-  TEXT_INPUT: 'text_input',
-  IMAGE: 'image',
+const UI_TYPES = {
   PANEL: 'panel',
-  LIST: 'list',
-  GRID: 'grid',
+  BUTTON: 'button',
+  TEXT: 'text',
+  INPUT: 'input',
   SLIDER: 'slider',
-  PROGRESS_BAR: 'progress_bar',
   CHECKBOX: 'checkbox',
-  RADIO_BUTTON: 'radio_button',
   DROPDOWN: 'dropdown',
-  MODAL: 'modal',
-  TOOLTIP: 'tooltip',
-  MENU: 'menu'
+  IMAGE: 'image',
+  PROGRESSBAR: 'progressbar',
+  MODAL: 'modal'
 };
 
 /**
@@ -37,179 +32,49 @@ const UI_STATES = {
 };
 
 /**
- * UI layouts
- */
-const UI_LAYOUTS = {
-  ABSOLUTE: 'absolute',
-  RELATIVE: 'relative',
-  FLEX: 'flex',
-  GRID: 'grid',
-  STACK: 'stack',
-  FLOAT: 'float'
-};
-
-/**
  * UI system class
  */
 class UISystem {
   constructor() {
-    this.uiElements = new Map();
-    this.uiConfigs = new Map();
-    this.uiThemes = new Map();
-    this.uiAnimations = new Map();
-    this.uiEvents = new Map();
-    this.initializeDefaultConfigs();
+    this.elements = new Map();
+    this.themes = new Map();
+    this.layouts = new Map();
+    this.focusedElement = null;
+    this.hoveredElement = null;
+    this.draggedElement = null;
+    this.uiSettings = {
+      defaultTheme: 'default',
+      enableAnimations: true,
+      animationDuration: 300,
+      enableTooltips: true,
+      tooltipDelay: 500,
+      enableDragDrop: true,
+      scaleFactor: 1.0
+    };
+    this.elementCounter = 0;
+    this.initializeDefaultTheme();
+    logger.info('UI system initialized');
   }
 
   /**
-   * Initialize default UI configurations
+   * Initialize default theme
    */
-  initializeDefaultConfigs() {
-    // Button configuration
-    this.addUIConfig('button', {
-      name: 'Button',
-      description: 'Configuration for button elements',
-      type: UI_ELEMENT_TYPES.BUTTON,
-      enabled: true,
-      width: 100,
-      height: 40,
-      padding: { top: 8, right: 16, bottom: 8, left: 16 },
-      margin: { top: 4, right: 4, bottom: 4, left: 4 },
-      backgroundColor: '#007bff',
-      textColor: '#ffffff',
-      borderColor: '#0056b3',
-      borderWidth: 1,
-      borderRadius: 4,
-      fontSize: 14,
-      fontFamily: 'Arial, sans-serif',
-      fontWeight: 'normal',
-      textAlign: 'center',
-      cursor: 'pointer',
-      transition: 'all 0.2s ease'
-    });
-
-    // Label configuration
-    this.addUIConfig('label', {
-      name: 'Label',
-      description: 'Configuration for label elements',
-      type: UI_ELEMENT_TYPES.LABEL,
-      enabled: true,
-      width: 'auto',
-      height: 'auto',
-      padding: { top: 4, right: 8, bottom: 4, left: 8 },
-      margin: { top: 2, right: 2, bottom: 2, left: 2 },
-      backgroundColor: 'transparent',
-      textColor: '#000000',
-      borderColor: 'transparent',
-      borderWidth: 0,
-      borderRadius: 0,
-      fontSize: 14,
-      fontFamily: 'Arial, sans-serif',
-      fontWeight: 'normal',
-      textAlign: 'left',
-      cursor: 'default',
-      transition: 'none'
-    });
-
-    // Text input configuration
-    this.addUIConfig('text_input', {
-      name: 'Text Input',
-      description: 'Configuration for text input elements',
-      type: UI_ELEMENT_TYPES.TEXT_INPUT,
-      enabled: true,
-      width: 200,
-      height: 32,
-      padding: { top: 6, right: 12, bottom: 6, left: 12 },
-      margin: { top: 4, right: 4, bottom: 4, left: 4 },
-      backgroundColor: '#ffffff',
-      textColor: '#000000',
-      borderColor: '#ced4da',
-      borderWidth: 1,
-      borderRadius: 4,
-      fontSize: 14,
-      fontFamily: 'Arial, sans-serif',
-      fontWeight: 'normal',
-      textAlign: 'left',
-      cursor: 'text',
-      transition: 'border-color 0.2s ease'
-    });
-
-    // Panel configuration
-    this.addUIConfig('panel', {
-      name: 'Panel',
-      description: 'Configuration for panel elements',
-      type: UI_ELEMENT_TYPES.PANEL,
-      enabled: true,
-      width: 300,
-      height: 200,
-      padding: { top: 16, right: 16, bottom: 16, left: 16 },
-      margin: { top: 8, right: 8, bottom: 8, left: 8 },
-      backgroundColor: '#ffffff',
-      textColor: '#000000',
-      borderColor: '#dee2e6',
-      borderWidth: 1,
-      borderRadius: 8,
-      fontSize: 14,
-      fontFamily: 'Arial, sans-serif',
-      fontWeight: 'normal',
-      textAlign: 'left',
-      cursor: 'default',
-      transition: 'all 0.2s ease'
-    });
-
-    // Progress bar configuration
-    this.addUIConfig('progress_bar', {
-      name: 'Progress Bar',
-      description: 'Configuration for progress bar elements',
-      type: UI_ELEMENT_TYPES.PROGRESS_BAR,
-      enabled: true,
-      width: 200,
-      height: 20,
-      padding: { top: 0, right: 0, bottom: 0, left: 0 },
-      margin: { top: 4, right: 4, bottom: 4, left: 4 },
-      backgroundColor: '#e9ecef',
-      textColor: '#ffffff',
-      borderColor: '#ced4da',
-      borderWidth: 1,
-      borderRadius: 10,
-      fontSize: 12,
-      fontFamily: 'Arial, sans-serif',
-      fontWeight: 'normal',
-      textAlign: 'center',
-      cursor: 'default',
-      transition: 'width 0.3s ease'
-    });
-
-    // Initialize UI themes
-    this.initializeUIThemes();
-
-    logger.info('UI system initialized with default configurations');
-  }
-
-  /**
-   * Initialize UI themes
-   */
-  initializeUIThemes() {
-    // Default theme
-    this.addUITheme('default', {
+  initializeDefaultTheme() {
+    this.createTheme('default', {
       name: 'Default Theme',
-      description: 'Default UI theme',
       colors: {
         primary: '#007bff',
         secondary: '#6c757d',
         success: '#28a745',
         danger: '#dc3545',
         warning: '#ffc107',
-        info: '#17a2b8',
-        light: '#f8f9fa',
-        dark: '#343a40',
-        white: '#ffffff',
-        black: '#000000'
+        background: '#ffffff',
+        text: '#212529',
+        border: '#dee2e6'
       },
       fonts: {
         primary: 'Arial, sans-serif',
-        secondary: 'Georgia, serif',
-        monospace: 'Courier New, monospace'
+        secondary: 'Georgia, serif'
       },
       spacing: {
         xs: 4,
@@ -217,172 +82,96 @@ class UISystem {
         md: 16,
         lg: 24,
         xl: 32
-      },
-      borderRadius: {
-        sm: 2,
-        md: 4,
-        lg: 8,
-        xl: 16
       }
     });
 
-    // Dark theme
-    this.addUITheme('dark', {
-      name: 'Dark Theme',
-      description: 'Dark UI theme',
-      colors: {
-        primary: '#0d6efd',
-        secondary: '#6c757d',
-        success: '#198754',
-        danger: '#dc3545',
-        warning: '#ffc107',
-        info: '#0dcaf0',
-        light: '#f8f9fa',
-        dark: '#212529',
-        white: '#ffffff',
-        black: '#000000'
-      },
-      fonts: {
-        primary: 'Arial, sans-serif',
-        secondary: 'Georgia, serif',
-        monospace: 'Courier New, monospace'
-      },
-      spacing: {
-        xs: 4,
-        sm: 8,
-        md: 16,
-        lg: 24,
-        xl: 32
-      },
-      borderRadius: {
-        sm: 2,
-        md: 4,
-        lg: 8,
-        xl: 16
-      }
-    });
+    logger.info('Default theme initialized');
   }
 
   /**
-   * Add UI configuration
+   * Create theme
    */
-  addUIConfig(configId, configData) {
-    const config = {
-      configId,
-      name: configData.name,
-      description: configData.description,
-      type: configData.type,
-      enabled: configData.enabled !== false,
-      width: configData.width || 'auto',
-      height: configData.height || 'auto',
-      padding: configData.padding || { top: 0, right: 0, bottom: 0, left: 0 },
-      margin: configData.margin || { top: 0, right: 0, bottom: 0, left: 0 },
-      backgroundColor: configData.backgroundColor || 'transparent',
-      textColor: configData.textColor || '#000000',
-      borderColor: configData.borderColor || 'transparent',
-      borderWidth: configData.borderWidth || 0,
-      borderRadius: configData.borderRadius || 0,
-      fontSize: configData.fontSize || 14,
-      fontFamily: configData.fontFamily || 'Arial, sans-serif',
-      fontWeight: configData.fontWeight || 'normal',
-      textAlign: configData.textAlign || 'left',
-      cursor: configData.cursor || 'default',
-      transition: configData.transition || 'none',
-      createdAt: Date.now()
-    };
-
-    this.uiConfigs.set(configId, config);
-    logger.info('UI configuration added', { configId, name: config.name });
-  }
-
-  /**
-   * Add UI theme
-   */
-  addUITheme(themeId, themeData) {
+  createTheme(themeId, themeData) {
     const theme = {
       themeId,
-      name: themeData.name,
-      description: themeData.description,
+      name: themeData.name || `Theme ${themeId}`,
       colors: themeData.colors || {},
       fonts: themeData.fonts || {},
       spacing: themeData.spacing || {},
-      borderRadius: themeData.borderRadius || {},
+      enabled: themeData.enabled !== false,
       createdAt: Date.now()
     };
 
-    this.uiThemes.set(themeId, theme);
-    logger.info('UI theme added', { themeId, name: theme.name });
+    this.themes.set(themeId, theme);
+    eventManager.emit('ui.theme_created', { themeId, name: theme.name });
+    logger.info('Theme created', { themeId, name: theme.name });
+    return theme;
   }
 
   /**
    * Create UI element
    */
-  createUIElement(elementId, configId, options = {}) {
-    const config = this.uiConfigs.get(configId);
-    if (!config) {
-      throw new Error('UI configuration not found');
-    }
-
-    if (!config.enabled) {
-      throw new Error('UI configuration is disabled');
+  createElement(elementId, options = {}) {
+    if (!elementId) {
+      elementId = `element_${++this.elementCounter}`;
     }
 
     const element = {
       elementId,
-      configId,
-      type: config.type,
+      type: options.type || UI_TYPES.PANEL,
       state: UI_STATES.NORMAL,
-      visible: options.visible !== false,
-      enabled: options.enabled !== false,
-      position: options.position || { x: 0, y: 0 },
-      size: options.size || { width: config.width, height: config.height },
-      padding: options.padding || { ...config.padding },
-      margin: options.margin || { ...config.margin },
-      backgroundColor: options.backgroundColor || config.backgroundColor,
-      textColor: options.textColor || config.textColor,
-      borderColor: options.borderColor || config.borderColor,
-      borderWidth: options.borderWidth || config.borderWidth,
-      borderRadius: options.borderRadius || config.borderRadius,
-      fontSize: options.fontSize || config.fontSize,
-      fontFamily: options.fontFamily || config.fontFamily,
-      fontWeight: options.fontWeight || config.fontWeight,
-      textAlign: options.textAlign || config.textAlign,
-      cursor: options.cursor || config.cursor,
-      transition: options.transition || config.transition,
-      text: options.text || '',
-      value: options.value || '',
-      placeholder: options.placeholder || '',
-      children: options.children || [],
       parent: options.parent || null,
-      zIndex: options.zIndex || 0,
+      children: [],
+      position: options.position || { x: 0, y: 0 },
+      size: options.size || { width: 100, height: 100 },
+      scale: options.scale || { x: 1, y: 1 },
+      rotation: options.rotation || 0,
+      opacity: options.opacity !== undefined ? options.opacity : 1,
+      visible: options.visible !== false,
+      interactive: options.interactive !== false,
+      draggable: options.draggable || false,
+      focusable: options.focusable || false,
+      style: options.style || {},
+      text: options.text || '',
+      image: options.image || null,
+      theme: options.theme || this.uiSettings.defaultTheme,
+      enabled: options.enabled !== false,
       metadata: options.metadata || {},
+      eventHandlers: new Map(),
       createdAt: Date.now(),
       lastUpdate: Date.now()
     };
 
-    this.uiElements.set(elementId, element);
+    this.elements.set(elementId, element);
 
-    // Emit UI element created event
-    eventManager.emit('ui.element_created', {
-      elementId,
-      configId,
-      type: config.type
+    // Add to parent if specified
+    if (element.parent) {
+      const parent = this.elements.get(element.parent);
+      if (parent) {
+        parent.children.push(elementId);
+      }
+    }
+
+    eventManager.emit('ui.element_created', { 
+      elementId, 
+      type: element.type, 
+      parent: element.parent 
     });
 
-    logger.info('UI element created', {
-      elementId,
-      configId,
-      type: config.type
+    logger.info('UI element created', { 
+      elementId, 
+      type: element.type, 
+      parent: element.parent 
     });
 
     return element;
   }
 
   /**
-   * Update UI element
+   * Update element
    */
-  updateUIElement(elementId, updates) {
-    const element = this.uiElements.get(elementId);
+  updateElement(elementId, updates) {
+    const element = this.elements.get(elementId);
     if (!element) {
       throw new Error('UI element not found');
     }
@@ -391,418 +180,424 @@ class UISystem {
     Object.assign(element, updates);
     element.lastUpdate = Date.now();
 
-    // Emit UI element updated event
-    eventManager.emit('ui.element_updated', {
-      elementId,
-      type: element.type
+    eventManager.emit('ui.element_updated', { 
+      elementId, 
+      type: element.type 
     });
 
-    logger.debug('UI element updated', {
-      elementId,
-      type: element.type
+    logger.debug('UI element updated', { 
+      elementId, 
+      type: element.type 
     });
   }
 
   /**
-   * Handle UI event
+   * Set element position
    */
-  handleUIEvent(elementId, eventType, eventData) {
-    const element = this.uiElements.get(elementId);
+  setElementPosition(elementId, position) {
+    const element = this.elements.get(elementId);
     if (!element) {
+      throw new Error('UI element not found');
+    }
+
+    element.position = { ...position };
+    element.lastUpdate = Date.now();
+
+    eventManager.emit('ui.element_position_changed', { 
+      elementId, 
+      type: element.type, 
+      position 
+    });
+
+    logger.debug('UI element position changed', { 
+      elementId, 
+      type: element.type, 
+      position 
+    });
+  }
+
+  /**
+   * Set element size
+   */
+  setElementSize(elementId, size) {
+    const element = this.elements.get(elementId);
+    if (!element) {
+      throw new Error('UI element not found');
+    }
+
+    element.size = { ...size };
+    element.lastUpdate = Date.now();
+
+    eventManager.emit('ui.element_size_changed', { 
+      elementId, 
+      type: element.type, 
+      size 
+    });
+
+    logger.debug('UI element size changed', { 
+      elementId, 
+      type: element.type, 
+      size 
+    });
+  }
+
+  /**
+   * Set element visibility
+   */
+  setElementVisibility(elementId, visible) {
+    const element = this.elements.get(elementId);
+    if (!element) {
+      throw new Error('UI element not found');
+    }
+
+    element.visible = visible;
+    element.lastUpdate = Date.now();
+
+    eventManager.emit('ui.element_visibility_changed', { 
+      elementId, 
+      type: element.type, 
+      visible 
+    });
+
+    logger.debug('UI element visibility changed', { 
+      elementId, 
+      type: element.type, 
+      visible 
+    });
+  }
+
+  /**
+   * Set element state
+   */
+  setElementState(elementId, state) {
+    const element = this.elements.get(elementId);
+    if (!element) {
+      throw new Error('UI element not found');
+    }
+
+    const previousState = element.state;
+    element.state = state;
+    element.lastUpdate = Date.now();
+
+    eventManager.emit('ui.element_state_changed', { 
+      elementId, 
+      type: element.type, 
+      state, 
+      previousState 
+    });
+
+    logger.debug('UI element state changed', { 
+      elementId, 
+      type: element.type, 
+      state, 
+      previousState 
+    });
+  }
+
+  /**
+   * Set element text
+   */
+  setElementText(elementId, text) {
+    const element = this.elements.get(elementId);
+    if (!element) {
+      throw new Error('UI element not found');
+    }
+
+    element.text = text;
+    element.lastUpdate = Date.now();
+
+    eventManager.emit('ui.element_text_changed', { 
+      elementId, 
+      type: element.type, 
+      text 
+    });
+
+    logger.debug('UI element text changed', { 
+      elementId, 
+      type: element.type, 
+      text 
+    });
+  }
+
+  /**
+   * Add event handler
+   */
+  addEventListener(elementId, eventType, handler) {
+    const element = this.elements.get(elementId);
+    if (!element) {
+      throw new Error('UI element not found');
+    }
+
+    if (!element.eventHandlers.has(eventType)) {
+      element.eventHandlers.set(eventType, []);
+    }
+
+    element.eventHandlers.get(eventType).push(handler);
+
+    eventManager.emit('ui.event_handler_added', { 
+      elementId, 
+      type: element.type, 
+      eventType 
+    });
+
+    logger.debug('UI event handler added', { 
+      elementId, 
+      type: element.type, 
+      eventType 
+    });
+  }
+
+  /**
+   * Remove event handler
+   */
+  removeEventListener(elementId, eventType, handler) {
+    const element = this.elements.get(elementId);
+    if (!element) {
+      throw new Error('UI element not found');
+    }
+
+    if (element.eventHandlers.has(eventType)) {
+      const handlers = element.eventHandlers.get(eventType);
+      const index = handlers.indexOf(handler);
+      if (index !== -1) {
+        handlers.splice(index, 1);
+        
+        if (handlers.length === 0) {
+          element.eventHandlers.delete(eventType);
+        }
+      }
+    }
+
+    eventManager.emit('ui.event_handler_removed', { 
+      elementId, 
+      type: element.type, 
+      eventType 
+    });
+
+    logger.debug('UI event handler removed', { 
+      elementId, 
+      type: element.type, 
+      eventType 
+    });
+  }
+
+  /**
+   * Trigger element event
+   */
+  triggerEvent(elementId, eventType, eventData = {}) {
+    const element = this.elements.get(elementId);
+    if (!element) {
+      throw new Error('UI element not found');
+    }
+
+    if (element.eventHandlers.has(eventType)) {
+      const handlers = element.eventHandlers.get(eventType);
+      for (const handler of handlers) {
+        try {
+          handler(eventData);
+        } catch (error) {
+          logger.error('UI event handler error', { 
+            elementId, 
+            eventType, 
+            error: error.message 
+          });
+        }
+      }
+    }
+
+    eventManager.emit('ui.event_triggered', { 
+      elementId, 
+      type: element.type, 
+      eventType, 
+      eventData 
+    });
+
+    logger.debug('UI event triggered', { 
+      elementId, 
+      type: element.type, 
+      eventType 
+    });
+  }
+
+  /**
+   * Handle mouse event
+   */
+  handleMouseEvent(eventType, position, button = 0) {
+    const element = this.findElementAtPosition(position);
+    
+    if (element && element.interactive) {
+      switch (eventType) {
+        case 'mousedown':
+          this.setElementState(element.elementId, UI_STATES.PRESSED);
+          this.triggerEvent(element.elementId, 'mousedown', { position, button });
+          
+          if (element.focusable) {
+            this.setFocus(element.elementId);
+          }
+          break;
+          
+        case 'mouseup':
+          this.setElementState(element.elementId, UI_STATES.HOVER);
+          this.triggerEvent(element.elementId, 'mouseup', { position, button });
+          this.triggerEvent(element.elementId, 'click', { position, button });
+          break;
+          
+        case 'mousemove':
+          if (this.hoveredElement !== element.elementId) {
+            if (this.hoveredElement) {
+              const prevElement = this.elements.get(this.hoveredElement);
+              if (prevElement && prevElement.state === UI_STATES.HOVER) {
+                this.setElementState(this.hoveredElement, UI_STATES.NORMAL);
+              }
+              this.triggerEvent(this.hoveredElement, 'mouseleave', { position });
+            }
+            
+            this.setElementState(element.elementId, UI_STATES.HOVER);
+            this.triggerEvent(element.elementId, 'mouseenter', { position });
+            this.hoveredElement = element.elementId;
+          }
+          
+          this.triggerEvent(element.elementId, 'mousemove', { position });
+          break;
+      }
+    }
+  }
+
+  /**
+   * Find element at position
+   */
+  findElementAtPosition(position) {
+    // Get all visible, interactive elements
+    const elements = Array.from(this.elements.values())
+      .filter(e => e.visible && e.interactive)
+      .sort((a, b) => b.createdAt - a.createdAt); // Top element first
+
+    for (const element of elements) {
+      if (this.isPointInElement(position, element)) {
+        return element;
+      }
+    }
+
+    return null;
+  }
+
+  /**
+   * Check if point is in element
+   */
+  isPointInElement(point, element) {
+    const bounds = this.getElementBounds(element);
+    return point.x >= bounds.left && 
+           point.x <= bounds.right && 
+           point.y >= bounds.top && 
+           point.y <= bounds.bottom;
+  }
+
+  /**
+   * Get element bounds
+   */
+  getElementBounds(element) {
+    const pos = element.position;
+    const size = element.size;
+    
+    return {
+      left: pos.x,
+      top: pos.y,
+      right: pos.x + size.width,
+      bottom: pos.y + size.height,
+      width: size.width,
+      height: size.height
+    };
+  }
+
+  /**
+   * Set focus
+   */
+  setFocus(elementId) {
+    if (this.focusedElement === elementId) {
       return;
     }
 
-    // Update element state based on event
-    switch (eventType) {
-      case 'mouseenter':
-        element.state = UI_STATES.HOVER;
-        break;
-      case 'mouseleave':
-        element.state = UI_STATES.NORMAL;
-        break;
-      case 'mousedown':
-        element.state = UI_STATES.PRESSED;
-        break;
-      case 'mouseup':
-        element.state = UI_STATES.HOVER;
-        break;
-      case 'focus':
-        element.state = UI_STATES.FOCUSED;
-        break;
-      case 'blur':
-        element.state = UI_STATES.NORMAL;
-        break;
-      case 'click':
-        element.state = UI_STATES.SELECTED;
-        break;
+    // Remove focus from current element
+    if (this.focusedElement) {
+      const prevElement = this.elements.get(this.focusedElement);
+      if (prevElement && prevElement.state === UI_STATES.FOCUSED) {
+        this.setElementState(this.focusedElement, UI_STATES.NORMAL);
+      }
+      this.triggerEvent(this.focusedElement, 'blur');
     }
 
-    // Emit UI event
-    eventManager.emit('ui.event', {
-      elementId,
-      type: element.type,
-      eventType,
-      eventData
-    });
-
-    logger.debug('UI event handled', {
-      elementId,
-      type: element.type,
-      eventType
-    });
-  }
-
-  /**
-   * Render UI element
-   */
-  renderUIElement(elementId, context) {
-    const element = this.uiElements.get(elementId);
-    if (!element || !element.visible) {
-      return;
+    // Set focus to new element
+    const element = this.elements.get(elementId);
+    if (element && element.focusable && element.enabled) {
+      this.setElementState(elementId, UI_STATES.FOCUSED);
+      this.triggerEvent(elementId, 'focus');
+      this.focusedElement = elementId;
     }
 
-    // Apply theme
-    const theme = this.uiThemes.get('default');
-    if (theme) {
-      this.applyTheme(element, theme);
-    }
+    eventManager.emit('ui.focus_changed', { 
+      elementId, 
+      previousElement: this.focusedElement 
+    });
 
-    // Render based on element type
-    switch (element.type) {
-      case UI_ELEMENT_TYPES.BUTTON:
-        this.renderButton(element, context);
-        break;
-      case UI_ELEMENT_TYPES.LABEL:
-        this.renderLabel(element, context);
-        break;
-      case UI_ELEMENT_TYPES.TEXT_INPUT:
-        this.renderTextInput(element, context);
-        break;
-      case UI_ELEMENT_TYPES.IMAGE:
-        this.renderImage(element, context);
-        break;
-      case UI_ELEMENT_TYPES.PANEL:
-        this.renderPanel(element, context);
-        break;
-      case UI_ELEMENT_TYPES.LIST:
-        this.renderList(element, context);
-        break;
-      case UI_ELEMENT_TYPES.GRID:
-        this.renderGrid(element, context);
-        break;
-      case UI_ELEMENT_TYPES.SLIDER:
-        this.renderSlider(element, context);
-        break;
-      case UI_ELEMENT_TYPES.PROGRESS_BAR:
-        this.renderProgressBar(element, context);
-        break;
-      case UI_ELEMENT_TYPES.CHECKBOX:
-        this.renderCheckbox(element, context);
-        break;
-      case UI_ELEMENT_TYPES.RADIO_BUTTON:
-        this.renderRadioButton(element, context);
-        break;
-      case UI_ELEMENT_TYPES.DROPDOWN:
-        this.renderDropdown(element, context);
-        break;
-      case UI_ELEMENT_TYPES.MODAL:
-        this.renderModal(element, context);
-        break;
-      case UI_ELEMENT_TYPES.TOOLTIP:
-        this.renderTooltip(element, context);
-        break;
-      case UI_ELEMENT_TYPES.MENU:
-        this.renderMenu(element, context);
-        break;
-    }
-
-    // Render children
-    for (const childId of element.children) {
-      this.renderUIElement(childId, context);
-    }
-  }
-
-  /**
-   * Apply theme to element
-   */
-  applyTheme(element, theme) {
-    // Apply theme colors
-    if (theme.colors.primary && element.backgroundColor === '#007bff') {
-      element.backgroundColor = theme.colors.primary;
-    }
-
-    // Apply theme fonts
-    if (theme.fonts.primary && element.fontFamily === 'Arial, sans-serif') {
-      element.fontFamily = theme.fonts.primary;
-    }
-
-    // Apply theme spacing
-    if (theme.spacing.md && element.padding.top === 16) {
-      element.padding.top = theme.spacing.md;
-      element.padding.right = theme.spacing.md;
-      element.padding.bottom = theme.spacing.md;
-      element.padding.left = theme.spacing.md;
-    }
-
-    // Apply theme border radius
-    if (theme.borderRadius.md && element.borderRadius === 4) {
-      element.borderRadius = theme.borderRadius.md;
-    }
-  }
-
-  /**
-   * Render button
-   */
-  renderButton(element, context) {
-    // Simulate button rendering
-    logger.debug('Button rendered', {
-      elementId: element.elementId,
-      text: element.text,
-      position: element.position,
-      size: element.size
+    logger.debug('UI focus changed', { 
+      elementId, 
+      previousElement: this.focusedElement 
     });
   }
 
   /**
-   * Render label
+   * Get element
    */
-  renderLabel(element, context) {
-    // Simulate label rendering
-    logger.debug('Label rendered', {
-      elementId: element.elementId,
-      text: element.text,
-      position: element.position,
-      size: element.size
-    });
+  getElement(elementId) {
+    return this.elements.get(elementId);
   }
 
   /**
-   * Render text input
+   * Get all elements
    */
-  renderTextInput(element, context) {
-    // Simulate text input rendering
-    logger.debug('Text input rendered', {
-      elementId: element.elementId,
-      value: element.value,
-      placeholder: element.placeholder,
-      position: element.position,
-      size: element.size
-    });
+  getAllElements() {
+    return Array.from(this.elements.values());
   }
 
   /**
-   * Render image
+   * Get elements by type
    */
-  renderImage(element, context) {
-    // Simulate image rendering
-    logger.debug('Image rendered', {
-      elementId: element.elementId,
-      src: element.src,
-      position: element.position,
-      size: element.size
-    });
-  }
-
-  /**
-   * Render panel
-   */
-  renderPanel(element, context) {
-    // Simulate panel rendering
-    logger.debug('Panel rendered', {
-      elementId: element.elementId,
-      position: element.position,
-      size: element.size,
-      children: element.children.length
-    });
-  }
-
-  /**
-   * Render list
-   */
-  renderList(element, context) {
-    // Simulate list rendering
-    logger.debug('List rendered', {
-      elementId: element.elementId,
-      items: element.items ? element.items.length : 0,
-      position: element.position,
-      size: element.size
-    });
-  }
-
-  /**
-   * Render grid
-   */
-  renderGrid(element, context) {
-    // Simulate grid rendering
-    logger.debug('Grid rendered', {
-      elementId: element.elementId,
-      columns: element.columns || 1,
-      rows: element.rows || 1,
-      position: element.position,
-      size: element.size
-    });
-  }
-
-  /**
-   * Render slider
-   */
-  renderSlider(element, context) {
-    // Simulate slider rendering
-    logger.debug('Slider rendered', {
-      elementId: element.elementId,
-      value: element.value,
-      min: element.min || 0,
-      max: element.max || 100,
-      position: element.position,
-      size: element.size
-    });
-  }
-
-  /**
-   * Render progress bar
-   */
-  renderProgressBar(element, context) {
-    // Simulate progress bar rendering
-    logger.debug('Progress bar rendered', {
-      elementId: element.elementId,
-      value: element.value,
-      max: element.max || 100,
-      position: element.position,
-      size: element.size
-    });
-  }
-
-  /**
-   * Render checkbox
-   */
-  renderCheckbox(element, context) {
-    // Simulate checkbox rendering
-    logger.debug('Checkbox rendered', {
-      elementId: element.elementId,
-      checked: element.checked || false,
-      text: element.text,
-      position: element.position,
-      size: element.size
-    });
-  }
-
-  /**
-   * Render radio button
-   */
-  renderRadioButton(element, context) {
-    // Simulate radio button rendering
-    logger.debug('Radio button rendered', {
-      elementId: element.elementId,
-      checked: element.checked || false,
-      text: element.text,
-      position: element.position,
-      size: element.size
-    });
-  }
-
-  /**
-   * Render dropdown
-   */
-  renderDropdown(element, context) {
-    // Simulate dropdown rendering
-    logger.debug('Dropdown rendered', {
-      elementId: element.elementId,
-      options: element.options ? element.options.length : 0,
-      selected: element.selected,
-      position: element.position,
-      size: element.size
-    });
-  }
-
-  /**
-   * Render modal
-   */
-  renderModal(element, context) {
-    // Simulate modal rendering
-    logger.debug('Modal rendered', {
-      elementId: element.elementId,
-      title: element.title,
-      visible: element.visible,
-      position: element.position,
-      size: element.size
-    });
-  }
-
-  /**
-   * Render tooltip
-   */
-  renderTooltip(element, context) {
-    // Simulate tooltip rendering
-    logger.debug('Tooltip rendered', {
-      elementId: element.elementId,
-      text: element.text,
-      position: element.position,
-      size: element.size
-    });
-  }
-
-  /**
-   * Render menu
-   */
-  renderMenu(element, context) {
-    // Simulate menu rendering
-    logger.debug('Menu rendered', {
-      elementId: element.elementId,
-      items: element.items ? element.items.length : 0,
-      position: element.position,
-      size: element.size
-    });
-  }
-
-  /**
-   * Get UI element
-   */
-  getUIElement(elementId) {
-    return this.uiElements.get(elementId);
-  }
-
-  /**
-   * Get all UI elements
-   */
-  getAllUIElements() {
-    return Array.from(this.uiElements.values());
-  }
-
-  /**
-   * Get UI elements by type
-   */
-  getUIElementsByType(type) {
-    return Array.from(this.uiElements.values())
+  getElementsByType(type) {
+    return Array.from(this.elements.values())
       .filter(element => element.type === type);
   }
 
   /**
-   * Get UI elements by state
+   * Get child elements
    */
-  getUIElementsByState(state) {
-    return Array.from(this.uiElements.values())
-      .filter(element => element.state === state);
+  getChildElements(parentId) {
+    const parent = this.elements.get(parentId);
+    if (!parent) {
+      return [];
+    }
+
+    return parent.children.map(id => this.elements.get(id)).filter(el => el);
   }
 
   /**
    * Get UI statistics
    */
   getUIStatistics() {
-    const elements = this.getAllUIElements();
-    const configs = Array.from(this.uiConfigs.values());
-    const themes = Array.from(this.uiThemes.values());
+    const elements = this.getAllElements();
+    const themes = Array.from(this.themes.values());
     
     const stats = {
       totalElements: elements.length,
       visibleElements: elements.filter(e => e.visible).length,
-      enabledElements: elements.filter(e => e.enabled).length,
-      totalConfigs: configs.length,
-      enabledConfigs: configs.filter(c => c.enabled).length,
+      interactiveElements: elements.filter(e => e.interactive).length,
+      focusableElements: elements.filter(e => e.focusable).length,
+      draggableElements: elements.filter(e => e.draggable).length,
       totalThemes: themes.length,
+      focusedElement: this.focusedElement,
+      hoveredElement: this.hoveredElement,
       byType: {},
       byState: {},
-      averageChildren: 0,
-      mostUsedType: null
+      byTheme: {}
     };
 
     // Group by type
@@ -823,72 +618,67 @@ class UISystem {
       stats.byState[state]++;
     }
 
-    // Calculate average children
-    if (elements.length > 0) {
-      stats.averageChildren = elements.reduce((sum, e) => sum + e.children.length, 0) / elements.length;
-    }
-
-    // Find most used type
-    const typeUsage = {};
+    // Group by theme
     for (const element of elements) {
-      typeUsage[element.type] = (typeUsage[element.type] || 0) + 1;
+      const theme = element.theme;
+      if (!stats.byTheme[theme]) {
+        stats.byTheme[theme] = 0;
+      }
+      stats.byTheme[theme]++;
     }
-
-    const mostUsed = Object.entries(typeUsage).reduce((a, b) => typeUsage[a[0]] > typeUsage[b[0]] ? a : b, [null, 0]);
-    stats.mostUsedType = mostUsed[0];
 
     return stats;
   }
 
   /**
-   * Remove UI element
+   * Remove element
    */
-  removeUIElement(elementId) {
-    const element = this.uiElements.get(elementId);
-    if (element) {
-      this.uiElements.delete(elementId);
-      
-      // Emit UI element removed event
-      eventManager.emit('ui.element_removed', {
-        elementId,
-        type: element.type
-      });
-
-      logger.info('UI element removed', { elementId, type: element.type });
+  removeElement(elementId) {
+    const element = this.elements.get(elementId);
+    if (!element) {
+      return;
     }
-  }
 
-  /**
-   * Clear UI elements
-   */
-  clearUIElements() {
-    this.uiElements.clear();
-    logger.info('UI elements cleared');
-  }
-
-  /**
-   * Set UI theme
-   */
-  setUITheme(themeId) {
-    const theme = this.uiThemes.get(themeId);
-    if (theme) {
-      // Apply theme to all elements
-      for (const element of this.uiElements.values()) {
-        this.applyTheme(element, theme);
+    // Remove from parent
+    if (element.parent) {
+      const parent = this.elements.get(element.parent);
+      if (parent) {
+        const index = parent.children.indexOf(elementId);
+        if (index !== -1) {
+          parent.children.splice(index, 1);
+        }
       }
-
-      logger.info('UI theme set', { themeId, name: theme.name });
     }
+
+    // Remove children
+    for (const childId of element.children) {
+      this.removeElement(childId);
+    }
+
+    // Clear focus/hover if this element
+    if (this.focusedElement === elementId) {
+      this.focusedElement = null;
+    }
+    if (this.hoveredElement === elementId) {
+      this.hoveredElement = null;
+    }
+
+    this.elements.delete(elementId);
+
+    eventManager.emit('ui.element_removed', { elementId, type: element.type });
+    logger.info('UI element removed', { elementId, type: element.type });
   }
 
   /**
-   * Update all UI elements
+   * Clear all elements
    */
-  updateAllUIElements(deltaTime) {
-    for (const element of this.uiElements.values()) {
-      // Simulate UI element update
-      element.lastUpdate = Date.now();
-    }
+  clearAllElements() {
+    this.elements.clear();
+    this.focusedElement = null;
+    this.hoveredElement = null;
+
+    eventManager.emit('ui.all_elements_cleared');
+    logger.info('All UI elements cleared');
   }
 }
 
@@ -900,7 +690,6 @@ const uiSystem = new UISystem();
 module.exports = {
   UISystem,
   uiSystem,
-  UI_ELEMENT_TYPES,
-  UI_STATES,
-  UI_LAYOUTS
+  UI_TYPES,
+  UI_STATES
 };
